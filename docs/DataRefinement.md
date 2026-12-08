@@ -1,0 +1,358 @@
+# Data refinement: design note
+
+Draft for review. Option B below is built, in the `sep-rg` repository (`SepRG/DataRef.lean`, the
+two-byte counter in `SepRGTest/DataRefCounter.lean`). The design since agreed is the last
+section, *Route 2*; its phase 1 is built (`RGAlgebra/StateMaps.lean`, `Obs/StateMaps.lean`,
+`RGAlgebraTest/DataRefMaps.lean`).
+
+## Goal
+
+A concrete program over concrete state refines an abstract one over abstract state, under a
+coupling relation between the two. The user should state the coupling and *where* the abstract
+steps happen, and get the rest from the existing tactics: no hand-built product state, no
+hand-proved erasure.
+
+## Where the library stands
+
+- **One state type per algebra.** `RGAlgebra`'s commands are over one state type
+  (`Tests C (Set α)`, `SyncSteps C α`). Maps between command algebras exist abstractly
+  (`SeqHom`, `Comp.map`), but maps *between state types* exist only in the `Obs` model
+  (`pullHom`, pulling commands back along a map of states, injective or not).
+- **Ghost state** (`SepAlg/Ghost.lean`): a state `β` containing the physical `α` through a lens;
+  `Refines π c' c` for single functions; `Triple.erase` projects a triple on `β` to one on
+  `α`. Only for functions, not commands.
+- **Liberation** (`RGAlgebra/Liberation.lean`, `SepAlg/Liberation.lean`): making a variable
+  arbitrary, `E_x`, relative to a thread `P` that changes `x`; on single steps it is
+  cylindrification. This is the algebra's way of hiding a variable.
+- **Rely closure and padding** (`RGAlgebra/RelyClose.lean`): equality up to stuttering under a
+  rely, used to absorb environment steps between the instructions of a machine-level program.
+
+## Proposed shape
+
+**One state, two views.** Both programs run over one state `S`, with a lens onto each view:
+`cL : LawfulLens S Cc` (concrete) and `aL : LawfulLens S A` (abstract), independent. Usually
+`S = Cc × A` with `fstLens`/`sndLens`; or the concrete state with the abstract one as ghost
+state (`Ghost.lean`). This is RGA's product of states, and every tool we have (`rg_vcgen`,
+`rg_vcgen`, lenses, splitting) already works over `S`.
+
+**The coupling** is a state predicate `R : Set S`, relating the two views
+(`{s | (cL.get s, aL.get s) ∈ Rel}`).
+
+**The user writes the concrete program, annotated.** Each concrete step either:
+
+- leaves the abstract view alone: a *stutter* (the default, nothing to write); or
+- also takes an abstract step, atomically with it: a *linearisation point*,
+  `Comp.withAbs cstep astep`, whose relation on `S` is the concrete step on `cL` and the abstract
+  step on `aL` together.
+
+Erasing the annotations gives the concrete program back, by definition: `withAbs` erases to
+`cstep`.
+
+**Obligations, all by the existing vcgen over `S`:**
+
+1. *The coupling is kept*: each stutter and each linearisation point preserves `R`, and the
+   rely does (`R` stable). This is an invariant over the annotated program: `rg_vcgen` or
+   `rg_vcgen` with `R` in the pre and post.
+2. *The abstract steps are the abstract program's*: projecting the annotated program onto `aL`
+   gives steps of the abstract program, with stutters as its idling. For an abstract
+   *specification* (`rgt` on `A`), this is just the annotated program meeting the spec lifted
+   through `aL`, which is again vcgen.
+
+**Conclusion, by erasure:** the concrete program meets every specification of the concrete view
+that the abstract program's specification gives through the coupling. This is the step that
+needs new theory (below).
+
+## The open question: erasing the abstract view
+
+The annotated program `m'` and the concrete program `mc` differ only in what they do to `aL`,
+and `mc` never reads `aL`. A specification `Sc` mentioning only `cL` does not constrain `aL`. We
+need: `m' ≤ Sc` implies `mc ≤ Sc`. Three ways:
+
+- **(A) Cylindrification in the algebra.** An operator `E_a` on commands that makes `aL`
+  arbitrary at every step: a closure operator, commuting with `⨾`, `⊔`, iteration and `∥`, and
+  `E_a (π r) = π (cyl_a r)` on steps. Then `E_a m' = E_a mc` step by step, specifications of the
+  concrete view are fixed by it, and `mc ≤ E_a mc = E_a m' ≤ E_a Sc = Sc`. This is liberation
+  specialised to a lens, stated as a structure on the algebra (like `SyncSteps`), with the
+  `Obs` model as its instance (pull back and push forward along `cL`). The most work, and the
+  most reusable: it is also how local variables and auxiliary variables are hidden.
+- **(B) Keep the abstract view.** The annotated program *is* the program; the abstract view is
+  logical state never compiled, removed only at execution (`World`/`IO`, where ghost state is
+  dropped). Proofs are entirely over `S`. Cheap, and enough to start, but the specification
+  proved mentions `S`, not just the concrete state.
+- **(C) Erasure in the model only.** Prove erasure in `Obs` via `pullHom`, and state data
+  refinement only there. Concrete, but ties data refinement to one model.
+
+My recommendation: (B) first, to get the presentation, annotations and obligations working with
+tests; then (A), which then turns the conclusion into a theorem about the concrete program alone.
+
+## Refinement of abstract *programs*
+
+When the abstract side is a program rather than a specification, obligation 2 becomes a
+simulation: each linearisation point's abstract step is the abstract program's next step. With
+both programs over `S`, this is ordinary refinement over `S` after erasure, so it belongs with
+the refinement patterns (below), not with data refinement proper.
+
+## Refinement patterns, to catalogue alongside
+
+Not a lockstep walk; each a law with tactic support:
+
+- regrouping under a test: `τ p ⨾ c₁ ⨾ c₂ ≤ τ p ⨾ c`;
+- stuttering and padding absorbed by the rely closure (`RelyClose`);
+- atomicity refinement: fine-grained steps refine an atomic one when the rely cannot see the
+  intermediate states (Lipton's movers);
+- loops: unrolling, and loop-to-loop under a strengthened invariant;
+- introducing parallelism: a specification refined by threads;
+- the data-refinement steps above: introducing a coupling, annotating, erasing.
+
+Sources to mine: the Isabelle concurrent refinement algebra developments (AFP), and our tests.
+
+## First tests
+
+- A counter kept as two cells (`hi`, `lo`) refining an abstract counter `n = 256·hi + lo`.
+- A set kept as a bitmap refining an abstract `Finset`.
+- Both sequential first, then under a rely (another thread adding), then in parallel.
+
+## Questions for review
+
+1. Erasure: (A), (B), or (C), and in which order?
+2. Abstract side: specifications first (as proposed), or programs from the start?
+3. Annotations: a combinator in the program (`Comp.withAbs`), or a separate annotation given to
+   the tactic, like loop invariants are (`rg_vcgen [...]`), keeping the program text unchanged?
+
+## Route 2: programs in isolation, related across state types
+
+Agreed after reviewing B and A. The concrete and abstract programs are written separately,
+each over its own state type, possibly by someone else; a data refinement statement relates
+them. Maps of commands along maps of states are added to the algebra, as `Obs` justifies:
+liberation there is already built from state relabelling, so nothing is new at that level.
+
+**What was learnt on the way.**
+
+- Erasing an annotated program by push alone fails under interference: a rely that protects the
+  abstract view aborts when the environment breaks it, and the push of that run is a legitimate
+  concrete run followed by abort. Ghost state must be local (a demand, not a rely) and inert
+  (never read).
+- Ghost variables are needed exactly when the abstract state is not a function of the concrete
+  one (Abadi and Lamport: history variables for forward simulation, prophecy for backward).
+- Comparing pulled-up programs, `pull_C mc ⋒ R ≤ pull_A ma ⋒ R`, quantifies abstract
+  trajectories universally: too strong for a relational `R` (a parity bit `p` refining a counter
+  `n` under `p = n mod 2` admits the abstract step `4 → 1`). The abstract trajectory must be
+  existential: pushed down, or liberated.
+- The coupling holds at every step. Coupling only where the environment can act is refinement
+  relative to one observer. Programs that break the coupling between steps are regrouped first
+  (atomicity refinement), or carry the local information in state outside the coupled values.
+- Composing existential witnesses across `⨾` needs the abstract value at the junction kept
+  visible: liberation of interior states with the endpoints kept, or equivalently first- and
+  last-state actions of state relations (Meinicke and Hayes's first-state law
+  `E (c ⨾ E^first d) = E c ⨾ E d`). Runs with no steps share their only state, so the laws for
+  these split off `c ⊓ nil`.
+
+**The structure.** Command algebras indexed by state types, `Cmd σ`, each a rely-guarantee
+algebra with tests and steps over `σ`, with, for each map `h : σ → τ`:
+
+- `pull h : Cmd τ → Cmd σ`, a map of command algebras (`SeqHom`), with
+  `pull h (π r) = π (preimage of r)` and likewise for environment steps and tests;
+- `push h : Cmd σ → Cmd τ`, its left adjoint (`push h c ≤ d ↔ c ≤ pull h d`);
+- functoriality, and Beck–Chevalley for the squares of lenses that liberation's modularity uses.
+
+`Obs` is the instance: `pullHom`, `Cmd.push`, `gc_push_pull`, `pull_push`.
+
+**Derived, not primitive.**
+
+- Liberation of `A` in `S = C × A` is `pull fst ∘ push fst`: cylindrification along the
+  projection, as `Obs.libL` is defined.
+- "Free of `A`" is being in the image of `pull fst`. The abstract program pulled up,
+  `pull snd ma`, is free of `C` automatically; no zooming of its steps is needed.
+
+**The statement.** For `mc : Comp (Cmd C) β`, `ma : Comp (Cmd A) β`, and `R ⊆ C × A`:
+
+    mc ⊑[R] ma   :=   mc ≤ push fst (pull snd ma ⋒ R̂)
+
+with `R̂` the per-state constraint on `S` and the maps carried to programs by `Comp.map`. Pull the
+abstract program up along its leg, constrain by `R` at every state, push down the concrete leg:
+the span picture, landing back in the concrete algebra. Since `pull fst` reflects order (the
+projection is onto), this is the same as `pull fst mc ≤ E_A (pull snd ma ⋒ R̂)` on `S`.
+
+When `R` is the graph of a function `α`, Beck–Chevalley gives
+`push fst (pull snd ma ⋒ R̂) = pull α ma`, so the statement is `mc ≤ pull α ma`: approach 1, the
+abstract specification pulled back along `α`, provable by `rg_vcgen` with no simulation.
+
+**Proof method.** Per-step forward simulation: from any coupled state, each concrete step is
+matched by an abstract step or a stutter keeping the coupling. Composing it needs the endpoint
+action. In `Obs` that is a relabelling changing only the first state of a run, not one of the
+uniform state relabellings above, so it is the one construction new to the model.
+
+**Phases.**
+
+1. The indexed structure with pull and push, its `Obs` instance, `⊑[R]`, and the functional
+   case (`mc ⊑[graph α] ma ↔ mc ≤ pull α ma`), with the counter written as two programs.
+   **Done.** As built:
+   - `RGAlgebra.StateMaps K`: pull (a `SeqHom`) and push along maps of states onto, with the
+     laws for steps, tests, `⋒`, `skip`, Frobenius, and one lifting law (runs lift into any set
+     of states covering the target). Pullback of `rgt`, `rgp`, guarantees, relies and the
+     specification commands is derived.
+   - `liftSpec R a := push fst (pull snd a ⋒ within R)`, with `within R` the runs staying in
+     `R`; `DataRef R mc Q := mc ≤ spec (liftSpec R ∘ Q)`.
+   - The functional case one way, `DataRef.of_graph`: meeting the abstract `rgt` with its
+     relations pulled back along `f` gives data refinement under the graph of `f`. So the
+     concrete program is proved by `rg_vcgen` alone (the counter, `DataRefMaps.inc_refines`).
+   - `Obs.Cmd.instStateMaps`: the model satisfies every law. Pulling back steps and tests along
+     a state map is by the step decomposition of observations; the lifting law is by
+     coinduction, lifting a run through a section of the map, infinite runs included.
+2. Revised, see *Phase 2 as agreed* below.
+
+3. Ghost variables as further liberated state, for couplings needing history; refinement
+   patterns (regrouping, atomicity) alongside.
+
+## Phase 2 as agreed
+
+**A flaw in `liftSpec` for relational couplings.** `push fst` makes the abstract witness
+existential over the whole abstract run, environment steps included. With a relational coupling
+the witness can choose an abstract environment step that keeps the coupling but breaks the
+abstract rely, after which the abstract specification is `⊤`, and so is the lift. Parity: any
+concrete run with a stutter `p → p` is matched by `n → n + 2`, breaking the rely "the
+environment leaves `n` alone". Graph couplings are immune (one witness per state), so phase 1
+stands. The cause: through the lift the abstract state is hidden, a local of the lifted
+specification, yet guarded by a rely as if it were shared. Locals are guarded by a demand.
+
+**The design adopted** follows Meinicke, Hayes and Jones, *Data reification in a concurrent
+rely-guarantee algebra* (arXiv:2405.05546, 2024):
+
+- the data structure is encapsulated: both representations are hidden, and the environment of
+  the block cannot touch either (a demand, `guarε id`), only the observable part;
+- the coupling is an invariant on every step, program and environment (`inv I`, our `within`),
+  conjoined with both sides: `c ⪰_I d := inv I ⋒ c ⪰ inv I ⋒ d`. No existential witness
+  inside the proof, so it is monotone in every operator, `∥` included;
+- hiding happens once, at the boundary, by their law (27), the junction law.
+
+Their coupling is in practice functional (a retrieve function); ambiguous couplings need ghost
+state (phase 3).
+
+**Statement and proof are separate layers.** The library must not intrude on modelling
+choices, and a reader must be able to see that a refinement means what they expect.
+
+- *What the user writes:* the two programs over their own state types, the coupling as a
+  predicate, and the observable part through lenses (`Unit` when fully encapsulated, the
+  identity when the concrete state is visible). Ghost updates, when needed, are annotations
+  given to the tactic, never program text.
+- *What the user reads:* one statement, unfolding in one step to `≤` between the two programs
+  pushed onto the observable part; next to it, sanity theorems (identity coupling is
+  refinement, a function coupling is the pulled-back specification, transitivity, monotonicity)
+  and negative tests (wrong implementations that must fail, the rely exploit above).
+- *Where the labour goes:* pull frames each program onto the product (their independence and
+  framing side conditions hold by construction, and pulled specifications are again
+  specifications); `within` is their invariant; their componentwise laws become a tactic.
+
+**The junction law: done.** `StateMaps.push_seq_iter_le` (a field) and the equation
+`StateMaps.push_seq_iter`:
+
+    push h (c ⨾ τ Q ⨾ iter (atom g' r')) = push h (c ⨾ τ Q) ⨾ iter (atom g r)
+
+when every `g` or `r` step from `h s`, `s ∈ Q`, lifts to a `g'` or `r'` step from `s` into `Q`,
+and the hidden steps map into the visible ones. This is their (27) relative to `Q`; their side
+condition `L_v a = E_v a` is the per-step lifting. One direction holds in any instance (`push` is
+lax for `⨾`). In `Obs` (`Obs.Cmd.push_seq_iter_le`) the other is by lifting runs step by step
+from where the lift of `c` ended: by induction for finite runs, and for infinite ones as the
+limit of a chain of lifted prefixes chosen one step at a time.
+
+**The statement: done** (`RGAlgebra/DataReif.lean`). `block v init c` is what can be observed
+of a data structure: started in `init`, running `c`, its environment changing only the part
+seen through the lens `v`, the rest hidden by pushing onto that part.
+`Implements vc ic mc va ia ma` is `block vc ic mc ≤ block va ia ma`. Sanity:
+`implements_id_iff` (nothing hidden: refinement), `Implements.trans`, `.of_le`, `.le`.
+
+**The hiding theorem: done** (`Implements.of_coupling`, their Theorem 1). The coupled state is
+`U × γ × α`, the observable part held once, so both projections agree on it everywhere, and an
+environment step of a coupled state changes only `U`. The concrete block lifts to coupled runs
+by the junction law; the internal obligation is their (69).
+
+**The rely-guarantee rule: done** (`Implements.of_rgt`, their Lemma 4 with Theorem 1). From the
+concrete program meeting `rgt rc gc qc`, it gives `Implements … (rgt ra ga qa)`, given
+obligations over the two state types only: the coupling kept by changes to the observable part
+and holding initially, a change to the observable part that the abstract rely allows being one
+the concrete rely allows, the concrete guarantee keeping the coupled domain, and the guarantee
+and postcondition carried across. Tested on the two-byte counter with an observable output cell
+(`RGAlgebraTest/DataReifCounter.lean`), once with a concrete rely that allows every change to
+the output (any abstract rely then works) and once with both relies saying clients do not
+decrease it. It needs `InfiniteSync`, which `Obs` has.
+
+`StateMaps` gained `pull_id`, `pull_comp` (so `push_id`, `push_comp`), test lifting and abort
+lifting (`push_seq_top`), all proved in `Obs`.
+
+**Aborting blocks: done.** A concrete block aborts when the environment changes the observable
+part in a way its rely does not allow. Its shape is now `iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤)`,
+the abort inside the iteration (an abort tail `iter … ⨾ ⊤` would be `⊤`, since `iter` includes
+no step). The coupled runs abort after the matching coupled steps. Lifting needs the junction
+law for one step (`StateMaps.push_seq_atom_le`, a field, proved in `Obs` with the iterated law
+through one lemma for any continuation whose observations lift one at a time,
+`Obs.Cmd.push_seq_lift_le`); the aborting junction law `StateMaps.push_seq_iter_abort_le` is
+derived from the two. For the rely-guarantee rule, the abstract side must abort wherever the
+concrete does, which is the obligation `hr`; the proof matches aborting runs against the
+abstract rely beside its demand (`iter_abort_le_rgSpec_conj_iter`, by `InfiniteSync`).
+
+**Return values: done.** `blockC v init m` is the specification whose runs returning `b` are the
+block of `m`'s runs returning `b`; `ImplementsC` is `≤` between two of them. Sanity:
+`implementsC_id_iff` (nothing hidden: refinement of `Comp`), `.trans`, `.of_le`, `.le`.
+`ImplementsC.of_ret` reduces it to `Implements` per value, and `ImplementsC.of_rgt` is the
+rely-guarantee rule with a postcondition per value: the runs of `rgt` that never end are those
+of any postcondition (`rgt_seq_bot_le`), so a family of `rgt` returns `b` exactly by its `b`th
+member. Tested on a fetch-and-increment returning the count it read.
+
+**Ergonomics: retrieve functions, sequential refinement, `dr_vcgen`: done.**
+
+- `Implements.of_retrieve`: with the coupling the graph of a retrieve function `f` that commutes
+  with changing the observable part, the witnesses disappear; the obligations are that `f` maps
+  initial states to initial states, a client change the abstract rely allows the concrete rely
+  allows, and the guarantee and postcondition map across.
+- `Implements.of_retrieve_relPre`: the concrete specification is the abstract one seen through
+  `f`, its rely also restricted to client steps that set the observable part. Only the concrete
+  program is left to verify.
+- Without concurrency, `Implements.of_tspec`: the concrete program relies only on what the block
+  ensures (`obsOnly`), and the abstract specification is a plain `tspec`. The obligations are
+  those of sequential data refinement (VDM's retrieve, initialisation and operation
+  conditions). With the whole state hidden (`hiddenLens`, `obsOnly_hiddenLens`) the concrete
+  rely is the identity: the program runs alone.
+- `ImplementsC` versions of each.
+- `dr_vcgen f [S…] with tac` (`RGAlgebra/DataReifVCGen.lean`) applies these, tries `rfl` on the
+  commuting condition, splits the concrete rely into the user's own terms (`mem_relPre`,
+  `mem_obsOnly`), and hands the program to `rg_vcgen`.
+
+Tested in `RGAlgebraTest/DataReifVCGen.lean`, each by one `dr_vcgen` call: a fully hidden counter
+in two cells (sequential), the same counter bumped by two threads in parallel inside the block,
+each with its own rely-guarantee specification, and a counter publishing to a cell clients can
+see, relying on them not to decrease it.
+
+**Threads inside a block.** These go through the rely-guarantee route: `rg_vcgen`'s parallel rule
+proves the concrete program against the abstract specification seen through `f`, and the
+hiding theorem does the rest. Their (43), distributing the coupling over `∥` so that a concrete
+parallel program refines an abstract *parallel program* thread by thread, is `CoupledRef`
+(`RGAlgebra.CoupledRef`): `(τ R ⨾ fst* mc) ⋒ within R ≤ snd* ma` on the coupled state. It is a
+congruence for `⨾`, `∥` and iteration (`CoupledRef.seq`, `CoupledRef.par`, `CoupledRef.iter`),
+with base rules for rely-guarantee specifications (`CoupledRef.of_rgt`) and, for programs
+against programs with no specification between them, steps and tests (`CoupledRef.atom`,
+`CoupledRef.test`). Program-to-program refinement is lockstep: one concrete step per abstract
+step, no stuttering yet. `RGAlgebraTest/CoupledRef.lean` refines two counters, kept doubled,
+thread by thread, as specifications and as loops. The abstract trajectory is any coupled one, so this
+suits retrieve functions and ghost state, not relational couplings. It rests on two model laws.
+
+- `pull` commutes with `∥`: now a `StateMaps` field (`pull_par`). In `Obs` it holds along every
+  map of states, onto or not (`Obs.Cmd.pullMap_par`): `∥` is a span convolution, and the square
+  of the state map with the merge has Beck–Chevalley.
+- Conjoining a state invariant distributes into `⨾` and `∥`, from a state of the invariant:
+  derived, not assumed (`RGAlgebra.Invariant`). `SubsetMaps` relates command algebras along
+  inclusions of subsets, restricting and extending, with the fields of `StateMaps` that make
+  sense there. `within R` is the image of every run inside `R`, conjoining with it after a test
+  is restricting then extending, and extending splits over `⨾` and `∥` because restricting
+  preserves them. Frobenius for `⋒` along an inclusion holds in `Obs` exactly when the other
+  command does not abort immediately outside the subset, hence the test
+  (`Obs.Cmd.pushMap_conj_pullMap_iff`). `Obs` is an instance (`Obs.Cmd.instSubsetMaps`):
+  pulling back preserves `⨾`, steps and tests along any map of states, and a run staying in `R`
+  lifts to `R` because a retraction onto `R` leaves it unchanged.
+
+**Limitations and what remains.**
+
+- Negative tests need the `Obs` model (a wrong implementation must fail there).
+- Still to do: connecting `CoupledRef` to `Implements` at the block (so a block whose body is
+  refined thread by thread implements the abstract block), relational couplings in `dr_vcgen`
+  (they need witnesses, so `Implements.of_rgt` is used directly), and parity with a history ghost
+  (phase 3).

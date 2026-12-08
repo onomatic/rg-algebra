@@ -1,0 +1,29 @@
+name = "rg_algebra"
+version = "0.1.0"
+keywords = ["math"]
+defaultTargets = ["RGAlgebra", "RGAlgebraTest", "Obs"]
+
+[leanOptions]
+pp.unicode.fun = true # pretty-prints `fun a ↦ b`
+relaxedAutoImplicit = false
+weak.linter.mathlibStandardSet = true
+maxSynthPendingDepth = 3
+
+[[require]]
+name = "lean-optics"
+git = "https://github.com/fraware/lean-optics"
+rev = "bd3252ae562333b6f592b8f79dde3c91324aeb68"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.36.0-rc2"
+
+[[lean_lib]]
+name = "RGAlgebra"
+
+[[lean_lib]]
+name = "RGAlgebraTest"
+
+[[lean_lib]]
+name = "Obs"

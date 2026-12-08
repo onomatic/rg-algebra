@@ -1,0 +1,222 @@
+import RGAlgebra
+
+/-!
+# `rg_vcgen` on a small program
+
+Two padded increments under a rely that allows only stuttering, against a relational
+specification. The guarantees are trivial, so the tactic leaves one verification condition.
+Then a `match` on a value read: the precondition is a case analysis on it. Then a one-state
+triple (`Comp.RGTriple`), whose precondition is a test, programs in `StateT`, `ExceptT` and
+`OptionT` over `Comp`, loops over ranges and arrays, Lean's `while` with variants on the accumulator and
+on the shared state, `break` and early `return`, with the conditions closed by `rg_vcgen with`.
+Larger uses are the loops of `Sieve.remAll_le` and `FindP.search_le`, and the parallel
+compositions of `Sieve.sieve_impl` and `FindP.findP_le`.
+-/
+
+open RGAlgebra SeqAlgebra RelyGuaranteeAlgebra
+open scoped SetRel
+
+section Counter
+
+variable {C : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set ℕ)] [SyncSteps C ℕ]
+
+def inc : Set (ℕ × ℕ) := {x | x.2 = x.1 + 1}
+
+example : (do Comp.pstep inc; Comp.pstep inc : Comp C Unit) ≤
+    Comp.spec fun _ => atspec {x | x.2 = x.1 + 2} := by
+  rg_vcgen with grind [inc]
+
+/-- Read whether the counter is set, then match on what was read. -/
+example : (do
+      let o ← Comp.read (fun s : ℕ => if s = 0 then none else some s)
+      match o with
+      | none => Comp.pstep inc
+      | some _ => pure () : Comp C Unit) ≤
+    Comp.spec fun _ => atspec {x | 1 ≤ x.2} := by
+  rg_vcgen
+  intro s
+  split
+  · -- Unset: the increment sets it.
+    rename_i h
+    simp only [mem_relResid]
+    intro y hy
+    rel_grind [inc]
+  · -- Already set.
+    rename_i h
+    change 1 ≤ s
+    omega
+
+/-- A one-state triple, its precondition a test: from 3, two increments reach 5. -/
+example : Comp.RGTriple (C := C) (Set.diagonal ℕ) Set.univ {s | s = 3}
+    (do Comp.pstep inc; Comp.pstep inc) fun _ => {s | s = 5} := by
+  rg_vcgen
+  intro s hs y hy z hz
+  simp only [inc, Set.mem_ofPred_eq] at hy hz
+  omega
+
+/-- A local counter in `StateT`, bumped around a shared step. -/
+def bumped : StateT ℕ (Comp C) Unit := do
+  modify (· + 1)
+  (Comp.pstep inc : Comp C Unit)
+  modify (· + 1)
+
+/-- The local state is an argument and a component of the result: it is computed, and only the
+shared step is left. -/
+example : (bumped.run 0 : Comp C (Unit × ℕ)) ≤
+    Comp.spec fun r => atspec {x | x.2 = x.1 + 1 ∧ r.2 = 2} := by
+  rg_vcgen
+  intro s y h
+  exact h
+
+/-- An early exit in `ExceptT`. -/
+def guarded (b : Bool) : ExceptT String (Comp C) Unit := do
+  if b then throw "stop"
+  (Comp.pstep inc : Comp C Unit)
+
+/-- An exception is a result, matched on by each bind: the step is only taken without one. -/
+example (b : Bool) : ((guarded b).run : Comp C (Except String Unit)) ≤
+    Comp.spec fun e => atspec {x | e matches .ok _ → x.2 = x.1 + 1} := by
+  rg_vcgen
+  intro s _ y h
+  exact h
+
+/-- A failure in `OptionT`: it short-circuits, returning `none`, rather than aborting. -/
+def decOrFail : OptionT (Comp C) ℕ := do
+  let n ← (Comp.read id : Comp C ℕ)
+  if n = 0 then failure
+  (Comp.pstep {x : ℕ × ℕ | x.2 = x.1 - 1} : Comp C Unit)
+  pure (n - 1)
+
+/-- Failing leaves the counter at zero; succeeding returns the decremented counter. The program
+is given to `rg_vcgen` as it is: it unfolds the definition under the `run` itself. -/
+example : (decOrFail.run : Comp C (Option ℕ)) ≤
+    Comp.spec fun r => atspec
+      {x | (r = none → x.1 = 0 ∧ x.2 = 0) ∧ (∀ k, r = some k → x.1 = k + 1 ∧ x.2 = k)} := by
+  rg_vcgen with grind
+
+/--
+error: rg_vcgen: no rule reduces
+  OptionT.run
+    (Comp.bind (monadLift (Comp.read id)) fun __do_lift ↦
+      match __do_lift with
+      | some a =>
+        if a = 0 then
+          Comp.bind failure fun __do_lift ↦
+            match __do_lift with
+            | some a_1 =>
+              Comp.bind (monadLift (Comp.pstep {x | x.2 = x.1 - 1})) fun __do_lift ↦
+                match __do_lift with
+                | some a_2 => pure (a - 1)
+                | none => pure none
+            | none => pure none
+        else
+          Comp.bind (monadLift (Comp.pstep {x | x.2 = x.1 - 1})) fun __do_lift ↦
+            match __do_lift with
+            | some a_1 => pure (a - 1)
+            | none => pure none
+      | none => pure none)
+The program under the `run` has its monad's operations unfolded, so no `run` lemma applies: do not `unfold` it, `rg_vcgen` unfolds your definitions itself.
+Give it a specification (`@[rg_spec]`), or reduce the goal by hand: `refine Comp.le_spec_of_le_wp_rgt ?_ ?_`, then `rg_wp`.
+-/
+#guard_msgs in
+/-- Unfolding it by hand first inlines `OptionT`'s `bind`, and the tactic says so. -/
+example : (decOrFail.run : Comp C (Option ℕ)) ≤
+    Comp.spec fun r => atspec
+      {x | (r = none → x.1 = 0 ∧ x.2 = 0) ∧ (∀ k, r = some k → x.1 = k + 1 ∧ x.2 = k)} := by
+  unfold decOrFail
+  rg_vcgen with grind
+
+/-- `k` increments, under no interference. -/
+noncomputable abbrev Incs (k : ℕ) : C := atspec {x | x.2 = x.1 + k}
+
+/-! Loops over ranges and arrays are loops over lists; the conditions closed by `grind`. -/
+
+example (n : ℕ) : (do for _ in [0:n] do Comp.pstep inc : Comp C Unit) ≤
+    Comp.spec fun _ => Incs n := by
+  rg_vcgen [fun suf _ _ => Incs suf.length] with grind [inc]
+
+example (n : ℕ) : (do for _ in 0...<n do Comp.pstep inc : Comp C Unit) ≤
+    Comp.spec fun _ => Incs n := by
+  rg_vcgen [fun suf _ _ => Incs suf.length] with grind [inc, Nat.length_toList_rco]
+
+example (a : Array ℕ) : (do for _ in a do Comp.pstep inc : Comp C Unit) ≤
+    Comp.spec fun _ => Incs a.size := by
+  rg_vcgen [fun suf _ _ => Incs suf.length] with grind [inc]
+
+/-! Lean's own `while`, with `break`, and an early `return` from a `for` loop. A `while` loop
+takes its specification and a variant on its accumulator; the variant is proved by `rg_variant`. -/
+
+/-- Count down, a shared increment each time. -/
+def countdown (n : ℕ) : Comp C Unit := do
+  let mut i := n
+  while 0 < i do
+    Comp.pstep inc
+    i := i - 1
+
+example (n : ℕ) : (countdown n : Comp C Unit) ≤ Comp.spec fun _ => Incs n := by
+  rg_vcgen [((fun i _ => Incs i), fun i => i)] with grind [inc]
+
+/-- Count up to `n`, but stop at 5. -/
+def upTo (n : ℕ) : Comp C ℕ := do
+  let mut i := 0
+  while i < n do
+    if i = 5 then break
+    Comp.pstep inc
+    i := i + 1
+  return i
+
+example (n : ℕ) : (upTo n : Comp C ℕ) ≤
+    Comp.spec fun r => atspec {x | r ≤ max n 0 ∧ x.2 = x.1 + r} := by
+  rg_vcgen [((fun i c => atspec
+      {x | i ≤ c ∧ c ≤ max i n ∧ x.2 + i = x.1 + c}), fun i => n - i)] with grind [inc]
+
+/-- The first element from 10, after a shared step for each element looked at. -/
+def firstBig (L : List ℕ) : Comp C ℕ := do
+  for x in L do
+    Comp.pstep inc
+    if 10 ≤ x then return x
+  return 0
+
+example (L : List ℕ) : (firstBig L : Comp C ℕ) ≤
+    Comp.spec fun r => atspec {_x | r = 0 ∨ 10 ≤ r} := by
+  rg_vcgen [fun _ b c => atspec
+      {_x | (∀ r, b.1 = some r → 10 ≤ r) → ∀ r, c.1 = some r → 10 ≤ r}] with grind
+  -- What the loop returned, by cases.
+  intro s b y h
+  cases hb : b.1 <;> simp_all
+
+/-! A loop whose termination rests on the shared state: the variant is on the state, `⟨v⟩`. The
+environment may only lower the counter, so it does not undo the loop's progress. -/
+
+/-- Decrement the counter. -/
+def dec : Set (ℕ × ℕ) := {x | x.2 = x.1 - 1}
+
+/-- The environment only lowers the counter. -/
+def down : Set (ℕ × ℕ) := {x | x.2 ≤ x.1}
+
+instance : SetRel.IsRefl down := ⟨fun a => show a ≤ a from le_refl a⟩
+instance : SetRel.IsTrans down :=
+  ⟨fun a b c (h : b ≤ a) (h' : c ≤ b) => show c ≤ a from h'.trans h⟩
+
+/-- Drain the shared counter, reading it each time round. -/
+def drain : Comp C Unit := do
+  while 0 < (← Comp.read id) do
+    Comp.pstep dec
+
+example : (drain : Comp C Unit) ≤ Comp.spec fun _ => rgt down Set.univ {x | x.2 = 0} := by
+  rg_vcgen [((fun _ _ => rgt down Set.univ {x | x.2 = 0}), ⟨id⟩)] with grind [down, dec]
+
+opaque mystery : Comp C Unit
+
+/--
+error: rg_vcgen: no rule reduces
+  mystery
+Give it a specification (`@[rg_spec]`), or reduce the goal by hand: `refine Comp.le_spec_of_le_wp_rgt ?_ ?_`, then `rg_wp`.
+-/
+#guard_msgs in
+/-- A program with no rule and no specification is an error. -/
+example : (do mystery; Comp.pstep inc : Comp C Unit) ≤
+    Comp.spec fun _ => atspec Set.univ := by
+  rg_vcgen
+
+end Counter

@@ -1,0 +1,42 @@
+# rg-algebra
+
+A rely-guarantee algebra for concurrent programs, a program monad over it, and a trace model, in
+Lean 4 with Mathlib.
+
+| Library | What it holds |
+| --- | --- |
+| `RGAlgebra` | Hayes-style rely-guarantee algebra; the `Comp` program monad; total and partial specifications, triples and weakest preconditions over families of specifications; the `rg_vcgen` tactic; contracts and nondeterminism inside programs (`assert`, `assume`, methods with `requires`/`ensures`, contracts as programs, choice); data refinement; an interpretation for Lean's own `vcgen` (prototype) |
+| `Obs` | A trace model of the algebra: commands as lower sets of observations, with finite and infinite runs |
+| `RGAlgebraTest` | Examples and regression tests |
+
+`rg_vcgen` works on plain relational specifications here. Its separation-logic reasoning is added
+by [`sep-rg`](https://github.com/onomatic/sep-rg), which registers it when imported.
+
+## Building
+
+Lean `v4.36.0-rc2`, Mathlib `v4.36.0-rc2`, and [`lean-optics`](https://github.com/fraware/lean-optics)
+(for lenses on states, in data refinement):
+
+```sh
+lake exe cache get
+lake build
+```
+
+Everything builds with no `sorry`s; `RGAlgebraTest/Axioms.lean` checks, as it builds, that every
+declaration uses no axioms beyond Lean's own.
+
+## Documents
+
+Design notes, written as the work went; each says at the top how much of it is built.
+
+- `docs/DataRefinement.md`: data refinement, from a coupling to `rg_vcgen`.
+- `docs/InfiniteObservations.md`: infinite runs in the trace model, and the repair that gave
+  `terminate < chaos`.
+
+## Related repositories
+
+- [`sep-alg`](https://github.com/onomatic/sep-alg): separation algebras and separation logic for
+  any state type, independent of this one.
+- [`sep-rg`](https://github.com/onomatic/sep-rg): separation logic on concurrent programs, built
+  on this repository and `sep-alg`.
+- [`sep-rg-showcase`](https://github.com/onomatic/sep-rg-showcase): worked examples of all three.
