@@ -338,10 +338,11 @@ def casesPre (x setTy : Expr) : MetaM (Option Expr) := do
   let lctx ← getLCtx
   let lctx := if x.isFVar then lctx.erase x.fvarId! else lctx
   let insts ← getLocalInstances
+  -- One case for each constructor: the type of the result may itself be a function type.
   let mut e := casesOn
   let mut ty ← whnf (← inferType casesOn)
-  while ty.isForall do
-    let .forallE _ d b _ := ty | break
+  for _ in [0:iv.numCtors] do
+    let .forallE _ d b _ := ty | return none
     let m ← mkFreshExprMVarAt lctx insts d
     e := mkApp e m
     ty ← whnf (b.instantiate1 m)
@@ -1036,7 +1037,13 @@ syntax (name := rgVcgen) "rg_vcgen" (" [" term,* "]")? (" with " tacticSeq)? : t
     if opt.getNumArgs == 3 then (opt[1].getSepArgs.map (⟨·⟩)).toList else []
   let ctx : RGVCGen.Ctx := ⟨← IO.mkRef invs⟩
   let rest := (← getGoals).drop 1
-  let gs ← RGVCGen.vcgenGoal ctx (← getMainGoal)
+  let g ← getMainGoal
+  let t ← instantiateMVars (← g.getType)
+  let gs ← RGVCGen.vcgenGoal ctx g
+  -- No rule applied: say so, rather than leave the goal as it was.
+  if gs == [g] && !(← g.isAssigned) && (← instantiateMVars (← g.getType)) == t then
+    throwError "rg_vcgen: no rule applies to{indentExpr t}\nIt reduces `prog ≤ Comp.spec …` \
+      and triples `Comp.RGTriple r g p prog q`, and their partial versions."
   -- A program left unreduced has an unknown precondition, which the conditions mention.
   for g in gs do
     if ← g.isAssigned then continue

@@ -219,4 +219,14 @@ example : (do mystery; Comp.pstep inc : Comp C Unit) ≤
     Comp.spec fun _ => atspec Set.univ := by
   rg_vcgen
 
+/--
+error: rg_vcgen: no rule applies to
+  1 + 1 = 2
+It reduces `prog ≤ Comp.spec …` and triples `Comp.RGTriple r g p prog q`, and their partial versions.
+-/
+#guard_msgs in
+/-- A goal that is not a specification or a triple is an error, not left as it was. -/
+example : 1 + 1 = 2 := by
+  rg_vcgen
+
 end Counter
