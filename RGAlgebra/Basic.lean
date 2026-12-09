@@ -227,8 +227,8 @@ theorem le_conj (ha : c ≤ a) (hb : c ≤ b) : c ≤ a ⋒ b :=
 
 /-! ### Rearranging
 
-Weak conjunction and parallel composition are associative and commutative, and weak conjunction
-is idempotent, so `ac_rfl` rearranges them. -/
+Weak conjunction and parallel composition are associative and commutative with units, and weak
+conjunction is idempotent, so `ac_rfl` rearranges them. -/
 
 instance : Std.Associative (conj : C → C → C) := ⟨conj_assoc⟩
 
@@ -239,6 +239,16 @@ instance : Std.IdempotentOp (conj : C → C → C) := ⟨conj_idem⟩
 instance : Std.Associative (par : C → C → C) := ⟨par_assoc⟩
 
 instance : Std.Commutative (par : C → C → C) := ⟨par_comm⟩
+
+/-- `chaos` is the unit of weak conjunction. -/
+instance : Std.LawfulIdentity (conj : C → C → C) chaos where
+  left_id := chaos_conj
+  right_id := conj_chaos
+
+/-- `skip` is the unit of parallel composition. -/
+instance : Std.LawfulIdentity (par : C → C → C) skip where
+  left_id := skip_par
+  right_id := par_skip
 
 example (a b c : C) : a ⋒ (b ⋒ a) ⋒ c = c ⋒ b ⋒ a := by ac_rfl
 

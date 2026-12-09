@@ -139,6 +139,9 @@ theorem rely_par_guar_le (r : Set (α × α)) : (rely r : C) ∥ guar r ≤ rely
 @[gcongr] theorem rely_mono {r r' : Set (α × α)} (h : r ⊆ r') : (rely r' : C) ≤ rely r :=
   rgSpec_mono h subset_rfl
 
+@[gcongr] theorem guar_mono {g g' : Set (α × α)} (h : g ⊆ g') : (guar g : C) ≤ guar g' :=
+  rgSpec_mono subset_rfl h
+
 theorem pspec_par_chaos (q : Set (α × α)) : (pspec q : C) ∥ chaos = pspec q := by
   rw [← pspec_univ, par_pspec_pspec, Set.inter_univ]
 
