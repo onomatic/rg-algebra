@@ -28,8 +28,14 @@ and refinement is shown for the whole block instead (`RGAlgebra.DataReif`).
 * `CoupledRef.of_rgt` : rely-guarantee specifications, from conditions on their relations
   between coupled states.
 * `CoupledRef.atom`, `CoupledRef.test`, `CoupledRef.iter` : programs against programs, step by
-  step, with no specification between them. A concrete step is matched by one abstract step:
-  this is lockstep refinement, with no stuttering.
+  step, with no specification between them.
+
+Runs on the coupled state pair each concrete step with one abstract step of the same kind,
+program or environment, since the model's traces are not closed under stuttering or mumbling.
+So a concrete step that leaves the abstract state alone is matched when the abstract program
+allows a step that changes nothing there (a reflexive guarantee, `idle`, `pstep`), and one
+concrete step matches several abstract ones when the abstract program offers their composition
+as one step (`step r ⨾ step s ⊔ step (r ∘ s)`).
 -/
 
 universe u

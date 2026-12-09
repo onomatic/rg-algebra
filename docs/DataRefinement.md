@@ -330,8 +330,14 @@ parallel program refines an abstract *parallel program* thread by thread, is `Co
 congruence for `⨾`, `∥` and iteration (`CoupledRef.seq`, `CoupledRef.par`, `CoupledRef.iter`),
 with base rules for rely-guarantee specifications (`CoupledRef.of_rgt`) and, for programs
 against programs with no specification between them, steps and tests (`CoupledRef.atom`,
-`CoupledRef.test`). Program-to-program refinement is lockstep: one concrete step per abstract
-step, no stuttering yet. `RGAlgebraTest/CoupledRef.lean` refines two counters, kept doubled,
+`CoupledRef.test`). Program-to-program refinement pairs each concrete step with one abstract
+step, since traces are not closed under stuttering or mumbling: a concrete step that leaves the
+abstract state alone needs the abstract program to allow a step that changes nothing (a
+reflexive guarantee, `idle`, `pstep`), and one concrete step matches several abstract ones when
+the abstract program offers their composition as one step (`step r ⨾ step s ⊔ step (r ∘ s)`).
+Both closures are choices made in the abstract program rather than built into the model; for
+concurrency, closing a specification under mumbling would let it run the whole program as one
+atomic step, so it is rarely wanted. `RGAlgebraTest/CoupledRef.lean` refines two counters, kept doubled,
 thread by thread, as specifications and as loops. The abstract trajectory is any coupled one, so this
 suits retrieve functions and ghost state, not relational couplings. It rests on two model laws.
 
