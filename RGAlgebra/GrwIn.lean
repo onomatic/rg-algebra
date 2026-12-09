@@ -20,25 +20,75 @@ Either may end with `at h`, to rewrite in a hypothesis: forwards, so that the ne
 follows from the old.
 
 The first match is in the order `rw` uses. Only that occurrence is rewritten, even where its
-instance occurs again. As with `grw`, the occurrence must not mention bound variables.
+instance occurs again. A pattern's head is matched as written, its arguments up to definitional
+equality: a definition at the head is not unfolded to make a match, so a tag that unfolds to its
+argument, such as a name `y ∷ _` (`SepAlg.Named`), is respected. As with `grw`, the occurrence must not mention bound variables.
 -/
 
 namespace RGAlgebra.GrwIn
 
 open Lean Meta Elab Tactic Mathlib.Tactic.GRewrite
 
-/-- The first instance of the pattern `p` in `e`, assigning the pattern's holes. -/
-def firstInstance (e p : Expr) : MetaM Expr := do
-  let eAbst ← kabstract e p (.pos [1])
-  unless eAbst.hasLooseBVars do
-    throwError "grw_in: no instance of the pattern{indentExpr p}\nin{indentExpr e}"
-  instantiateMVars p
+/-- Whether `e` matches the pattern `p`, assigning `p`'s holes. The head of an application is
+matched as it is, and the arguments up to definitional equality: so a definition at the head is
+not unfolded to make a match. A pattern `named "y" _` for a name (`SepAlg.Named`) matches only a
+term named `y`, though `named` unfolds to its argument. -/
+def matchHead (p e : Expr) : MetaM Bool := do
+  let p ← instantiateMVars p
+  let s ← saveState
+  let ok ← do
+    if p.isApp && e.isApp && p.getAppNumArgs == e.getAppNumArgs then
+      let ps := p.getAppArgs
+      let es := e.getAppArgs
+      if !(← isDefEq p.getAppFn e.getAppFn) then pure false
+      else (List.range ps.size).allM fun i => isDefEq ps[i]! es[i]!
+    else if p.isApp || e.isApp then pure false
+    else isDefEq p e
+  unless ok do s.restore
+  return ok
 
-/-- Rewrite the first occurrence of `e`, the instance found, by `hrel : e ~ e'` (or `e' ~ e`
-with `symm`), in the target or in the hypothesis `fvar?`. Returns the goals left. -/
-def rewriteAt (goal : MVarId) (fvar? : Option FVarId) (hrel : Expr) (symm : Bool) :
-    MetaM (List MVarId) := goal.withContext do
-  let config : Mathlib.Tactic.GRewrite.Config := { useKAbstract := true, occs := .pos [1] }
+/-- The subterms of `e` in the order `kabstract` visits them, with the number of bound
+variables above each. -/
+partial def subterms (e : Expr) (offset : Nat := 0) : Array (Expr × Nat) :=
+  let here := #[(e, offset)]
+  match e with
+  | .app f a => here ++ subterms f offset ++ subterms a offset
+  | .mdata _ b => here ++ subterms b offset
+  | .proj _ _ b => here ++ subterms b offset
+  | .letE _ t v b _ => here ++ subterms t offset ++ subterms v offset ++ subterms b (offset + 1)
+  | .lam _ d b _ => here ++ subterms d offset ++ subterms b (offset + 1)
+  | .forallE _ d b _ => here ++ subterms d offset ++ subterms b (offset + 1)
+  | _ => here
+
+/-- The first instance of the pattern `p` in `e` (`matchHead`), assigning the pattern's holes,
+and which occurrence of that instance it is, as `kabstract` counts them: so that a rewrite by
+occurrence changes this one, not an earlier subterm equal to it by unfolding. -/
+def firstInstance (e p : Expr) : MetaM (Expr × Nat) := do
+  let p ← instantiateMVars p
+  let subs := subterms e
+  let some j ← (List.range subs.size).findM? fun j => do
+      let (t, _) := subs[j]!
+      if t.hasLooseBVars then return false
+      if t.toHeadIndex != p.toHeadIndex || t.headNumArgs != p.headNumArgs then return false
+      matchHead p t |
+    throwError "grw_in: no instance of the pattern{indentExpr p}\nin{indentExpr e}"
+  let inst ← instantiateMVars p
+  -- count, as `kabstract` does, the subterms up to this one that unify with the instance
+  let mut occ := 0
+  for k in [0:j+1] do
+    let (t, _) := subs[k]!
+    if t.hasLooseBVars then continue
+    if t.toHeadIndex != inst.toHeadIndex || t.headNumArgs != inst.headNumArgs then continue
+    let s ← saveState
+    if ← isDefEq t inst then occ := occ + 1
+    s.restore
+  return (inst, occ)
+
+/-- Rewrite occurrence `occ` of `e`, the instance found, by `hrel : e ~ e'` (or `e' ~ e` with
+`symm`), in the target or in the hypothesis `fvar?`. Returns the goals left. -/
+def rewriteAt (goal : MVarId) (fvar? : Option FVarId) (hrel : Expr) (symm : Bool)
+    (occ : Nat := 1) : MetaM (List MVarId) := goal.withContext do
+  let config : Mathlib.Tactic.GRewrite.Config := { useKAbstract := true, occs := .pos [occ] }
   match fvar? with
   | none =>
     let r ← goal.grewrite (← instantiateMVars (← goal.getType)) hrel #[]
@@ -90,7 +140,7 @@ elab_rules : tactic
       | some h => instantiateMVars (← h.getType)
       | none => instantiateMVars (← goal.getType)
     let pat ← Term.withoutErrToSorry <| elabTerm p none (mayPostpone := true)
-    let inst ← firstInstance e pat
+    let (inst, occ) ← firstInstance e pat
     let thm ← Term.withoutErrToSorry <| elabTerm t none (mayPostpone := true)
     let (xs, _, ty) ← withReducible <|
       forallMetaTelescopeReducing (← instantiateMVars (← inferType thm))
@@ -101,7 +151,7 @@ elab_rules : tactic
       throwError "grw_in: the {if back.isSome then "right" else "left"} side of{indentExpr ty}\n\
         does not match{indentExpr inst}"
     let hrel ← instantiateMVars (mkAppN thm xs)
-    let gs ← rewriteAt goal fvar? hrel back.isSome
+    let gs ← rewriteAt goal fvar? hrel back.isSome occ
     replaceMainGoal (gs ++ (← leftover hrel))
   | `(tactic| grw_in $p => $q $[$loc]? $[by $tac]?) => withMainContext do
     let goal ← getMainGoal
@@ -111,7 +161,7 @@ elab_rules : tactic
       | some h => instantiateMVars (← h.getType)
       | none => instantiateMVars (← goal.getType)
     let pat ← Term.withoutErrToSorry <| elabTerm p none (mayPostpone := true)
-    let inst ← firstInstance e pat
+    let (inst, occ) ← firstInstance e pat
     let repl ← Term.withoutErrToSorry <| elabTerm q (← inferType inst)
     Term.synthesizeSyntheticMVarsNoPostponing
     let repl ← instantiateMVars repl
@@ -121,7 +171,7 @@ elab_rules : tactic
       try
         let ty ← if up then mkAppM ``LE.le #[inst, repl] else mkAppM ``LE.le #[repl, inst]
         let h ← mkFreshExprSyntheticOpaqueMVar ty
-        let gs ← rewriteAt goal fvar? h (symm := !up)
+        let gs ← rewriteAt goal fvar? h (symm := !up) (occ := occ)
         return some (gs, h.mvarId!)
       catch _ =>
         saved.restore

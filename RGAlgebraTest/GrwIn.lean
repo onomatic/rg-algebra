@@ -59,6 +59,22 @@ example (k : c ≤ X) : c ≤ X := by
   grw_in (c ∥ d) => d
   exact k
 
+/-- A tag that unfolds to its argument. -/
+@[reducible] def tag (_n : Nat) (x : C) : C := x
+
+/-- The pattern's head is matched as written: `tag 2 _` does not match `tag 1 a`, though both
+unfold to commands. -/
+example (h : b ≤ d) (k : tag 1 a ⨾ tag 2 d ≤ X) : tag 1 a ⨾ tag 2 b ≤ X := by
+  grw_in (tag 2 _) => tag 2 d
+  · exact k
+  · exact h
+
+/-- The tagged occurrence is rewritten, not an earlier one equal to it by unfolding. -/
+example (h : a ≤ d) (k : tag 1 a ⨾ tag 2 d ≤ X) : tag 1 a ⨾ tag 2 a ≤ X := by
+  grw_in (tag 2 _) => tag 2 d
+  · exact k
+  · exact h
+
 end Commands
 
 section Specifications
