@@ -81,7 +81,7 @@ theorem seqL_spec [Nonempty β] (x : C) (Q : β → C) : seqL x (spec Q) = spec 
     rw [seq_sup_iSup_right]
     simp_rw [SeqAlgebra.seq_assoc]
 
-theorem seqL_mono_right (x : C) {m m' : Comp C β} (h : m ≤ m') : seqL x m ≤ seqL x m' :=
+@[gcongr] theorem seqL_mono_right (x : C) {m m' : Comp C β} (h : m ≤ m') : seqL x m ≤ seqL x m' :=
   le_def.mpr ⟨seq_mono_right _ (le_def.mp h).1, fun b => seq_mono_right _ ((le_def.mp h).2 b)⟩
 
 /-- From where a relational specification ends in `q`, a precondition `q` of the rest. -/
@@ -108,6 +108,7 @@ theorem RGTriple.conseq {m : Comp C β} {q q' : β → Set α} (hp : p' ⊆ p) (
     (wp_mono fun b => rgt_mono fun _ hx => hq b hx)))
 
 /-- A stronger rely and a weaker guarantee. -/
+@[gcongr]
 theorem RGTriple.mono_rg {r' g' : Set (α × α)} {m : Comp C β} {q : β → Set α} (hr : r' ⊆ r)
     (hg : g ⊆ g') (h : RGTriple r g p m q) : RGTriple r' g' p m q :=
   rgTriple_iff_le_wp.mpr ((rgTriple_iff_le_wp.mp h).trans

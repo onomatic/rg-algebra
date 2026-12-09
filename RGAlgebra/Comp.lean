@@ -97,7 +97,7 @@ theorem map_sup (a b : C) : h (a ⊔ b) = h a ⊔ h b := by
   rw [sSup_pair, iSup_pair] at this
   exact this
 
-theorem map_mono {a b : C} (hab : a ≤ b) : h a ≤ h b := by
+@[gcongr] theorem map_mono {a b : C} (hab : a ≤ b) : h a ≤ h b := by
   rw [← sup_eq_right.mpr hab, h.map_sup]
   exact le_sup_left
 
@@ -333,10 +333,10 @@ theorem run_unit (m : Comp C Unit) : m.run = m.ret () := by
   rw [run_eq, iSup_unique]
   exact sup_eq_right.mpr (m.div_le_ret ())
 
-theorem cmd_mono {a b : C} (h : a ≤ b) : cmd a ≤ cmd b :=
+@[gcongr] theorem cmd_mono {a b : C} (h : a ≤ b) : cmd a ≤ cmd b :=
   ⟨seq_mono_left h _, fun _ => h⟩
 
-theorem run_mono {m m' : Comp C β} (h : m ≤ m') : m.run ≤ m'.run :=
+@[gcongr] theorem run_mono {m m' : Comp C β} (h : m ≤ m') : m.run ≤ m'.run :=
   toProg_mono h.1 h.2 _
 
 theorem cmd_run (c : C) : (cmd c).run = c := run_unit _

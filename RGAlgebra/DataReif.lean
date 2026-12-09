@@ -92,6 +92,7 @@ rest is hidden. -/
 def block [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) (c : K σ) : K U :=
   push v.get (get_surjective v) (τ init ⨾ (c ⋒ hideEnv K v))
 
+@[gcongr]
 theorem block_mono [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) {c d : K σ} (h : c ≤ d) :
     block v init c ≤ block v init d :=
   push_mono _ _ (seq_mono_right _ (conj_mono h le_rfl))
@@ -516,7 +517,7 @@ the block of the runs returning it. -/
 def blockC [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) (m : Comp (K σ) β) : Comp (K U) β :=
   Comp.spec fun b => block v init (m.ret b)
 
-theorem blockC_mono [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) {m m' : Comp (K σ) β}
+@[gcongr] theorem blockC_mono [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) {m m' : Comp (K σ) β}
     (h : m ≤ m') : blockC v init m ≤ blockC v init m' :=
   Comp.spec_mono fun b => block_mono v init ((Comp.le_def.mp h).2 b)
 

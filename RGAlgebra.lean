@@ -1,4 +1,5 @@
 import RGAlgebra.Basic
+import RGAlgebra.GrwIn
 import RGAlgebra.Tests
 import RGAlgebra.Model.Trivial
 import RGAlgebra.Model.Rel

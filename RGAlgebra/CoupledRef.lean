@@ -50,7 +50,7 @@ def CoupledRef (R : Set (γ × α)) (mc : K γ) (ma : K α) : Prop :=
 
 variable {R : Set (γ × α)} {mc mc' c₁ c₂ : K γ} {ma ma' a₁ a₂ : K α}
 
-theorem CoupledRef.mono (h : CoupledRef R mc ma) (hc : mc' ≤ mc) (ha : ma ≤ ma') :
+@[gcongr] theorem CoupledRef.mono (h : CoupledRef R mc ma) (hc : mc' ≤ mc) (ha : ma ≤ ma') :
     CoupledRef R mc' ma' :=
   (conj_mono (seq_mono_right _ ((pull _ _).map_mono hc)) le_rfl).trans
     (h.trans ((pull _ _).map_mono ha))

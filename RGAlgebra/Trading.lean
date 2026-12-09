@@ -26,7 +26,7 @@ open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps
 /-- `p` is preserved by every step of `r`. -/
 def Stable {α : Type*} (p : Set α) (r : Set (α × α)) : Prop := ∀ x ∈ r, x.1 ∈ p → x.2 ∈ p
 
-theorem Stable.mono {α : Type*} {p : Set α} {r r' : Set (α × α)} (h : Stable p r)
+@[gcongr] theorem Stable.mono {α : Type*} {p : Set α} {r r' : Set (α × α)} (h : Stable p r)
     (hr : r' ⊆ r) : Stable p r' :=
   fun x hx => h x (hr hx)
 

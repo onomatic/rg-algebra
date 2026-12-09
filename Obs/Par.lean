@@ -103,7 +103,7 @@ variable [WeakLE δ]
 def par (s : Span Z Zδ) (c d : Cmd Z) : Cmd Z :=
   push s.merge (pull s.fst c ⋒ pull s.snd d)
 
-theorem par_mono (s : Span Z Zδ) {c c' d d' : Cmd Z} (hc : c ≤ c') (hd : d ≤ d') :
+@[gcongr] theorem par_mono (s : Span Z Zδ) {c c' d d' : Cmd Z} (hc : c ≤ c') (hd : d ≤ d') :
     par s c d ≤ par s c' d' :=
   (gc_push_pull _).monotone_l
     (conj_mono ((gc_push_pull _).monotone_u hc) ((gc_push_pull _).monotone_u hd))

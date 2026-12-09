@@ -63,7 +63,7 @@ instance (r : Set (α × α)) : SetRel.IsTrans (relRTC r) := ⟨fun _ _ _ => .tr
 
 theorem subset_relRTC (r : Set (α × α)) : r ⊆ relRTC r := fun _ h => .single h
 
-theorem relRTC_mono {r r' : Set (α × α)} (h : r ⊆ r') : relRTC r ⊆ relRTC r' := by
+@[gcongr] theorem relRTC_mono {r r' : Set (α × α)} (h : r ⊆ r') : relRTC r ⊆ relRTC r' := by
   rintro ⟨a, b⟩ (hx : Relation.ReflTransGen _ a b)
   exact Relation.ReflTransGen.mono (fun _ _ hab => h hab) a b hx
 
@@ -177,9 +177,11 @@ theorem test_singleton_seq_relSpec (c : C) (q : Set (α × α)) (t : α) :
       exact bot_le
   · rw [← SeqAlgebra.seq_assoc, ← SeqAlgebra.seq_assoc, test_idem]
 
+@[gcongr]
 theorem relSpec_mono_rel {c : C} {a b : Set (α × α)} (h : a ⊆ b) : relSpec c a ≤ relSpec c b :=
   iSup_mono fun _ => seq_mono_right _ (test_mono fun _ ht => h ht)
 
+@[gcongr]
 theorem relSpec_mono {c d : C} (h : c ≤ d) (q : Set (α × α)) : relSpec c q ≤ relSpec d q :=
   iSup_mono fun _ => seq_mono_left (seq_mono_right _ h) _
 
@@ -339,7 +341,7 @@ theorem pspec_univ : (pspec Set.univ : C) = chaos := relSpec_univ _
 
 theorem pspec_le_chaos (q : Set (α × α)) : (pspec q : C) ≤ chaos := relSpec_le _ _
 
-theorem pspec_mono {a b : Set (α × α)} (h : a ⊆ b) : (pspec a : C) ≤ pspec b :=
+@[gcongr] theorem pspec_mono {a b : Set (α × α)} (h : a ⊆ b) : (pspec a : C) ≤ pspec b :=
   relSpec_mono_rel h
 
 theorem pspec_seq_test (q : Set (α × α)) (p : Set α) :
@@ -409,7 +411,7 @@ theorem tspec_le_pspec (q : Set (α × α)) : (tspec q : C) ≤ pspec q := by
   rw [tspec_eq]
   exact relSpec_mono terminate_le_chaos q
 
-theorem tspec_mono {a b : Set (α × α)} (h : a ⊆ b) : (tspec a : C) ≤ tspec b := by
+@[gcongr] theorem tspec_mono {a b : Set (α × α)} (h : a ⊆ b) : (tspec a : C) ≤ tspec b := by
   rw [tspec_eq, tspec_eq]
   exact relSpec_mono_rel h
 

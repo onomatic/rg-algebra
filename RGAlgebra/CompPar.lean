@@ -80,6 +80,7 @@ theorem ret_par_div (m₁ : Comp C β₁) (m₂ : Comp C β₂) (b : β₁) :
     m₁.ret b ∥ m₂.div = m₁.div ∥ m₂.div := by
   rw [par_eq_seq_bot_par m₂.div_seq_bot, ret_seq_bot]
 
+@[gcongr]
 theorem par_mono {m₁ m₁' : Comp C β₁} {m₂ m₂' : Comp C β₂} (h₁ : m₁ ≤ m₁') (h₂ : m₂ ≤ m₂') :
     par m₁ m₂ ≤ par m₁' m₂' :=
   ⟨RGAlgebra.par_mono h₁.1 h₂.1, fun b =>

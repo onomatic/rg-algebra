@@ -57,7 +57,7 @@ theorem spec_ret (Q : β → C) (b : β) : (spec Q).ret b = Q b ⊔ ⨆ b', Q b'
 
 theorem le_spec_ret (Q : β → C) (b : β) : Q b ≤ (spec Q).ret b := le_sup_left
 
-theorem spec_mono {Q Q' : β → C} (h : ∀ b, Q b ≤ Q' b) : spec Q ≤ spec Q' :=
+@[gcongr] theorem spec_mono {Q Q' : β → C} (h : ∀ b, Q b ≤ Q' b) : spec Q ≤ spec Q' :=
   le_def.mpr ⟨iSup_mono fun b => seq_mono_left (h b) _, fun b =>
     sup_le_sup (h b) (iSup_mono fun b' => seq_mono_left (h b') _)⟩
 

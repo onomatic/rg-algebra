@@ -118,7 +118,7 @@ theorem iter_unfold (c : C) : iter c = nil ⊔ c ⨾ iter c :=
 theorem le_iter (h : x ≤ nil ⊔ c ⨾ x) : x ≤ iter c :=
   OrderHom.le_gfp (iterHom c) h
 
-theorem iter_mono (h : c ≤ d) : iter c ≤ iter d :=
+@[gcongr] theorem iter_mono (h : c ≤ d) : iter c ≤ iter d :=
   le_iter (by
     conv_lhs => rw [iter_unfold]
     exact sup_le_sup_left (seq_mono_left h _) _)
@@ -208,7 +208,7 @@ theorem fiter_seq_unfold (c d : C) : fiter c ⨾ d = d ⊔ c ⨾ (fiter c ⨾ d)
   le_antisymm (fiter_induct (sup_le le_rfl (le_sup_right.trans (fiter_unfold c).ge)))
     ((seq_nil _).symm.le.trans (seq_mono_right _ (nil_le_fiter c)))
 
-theorem fiter_mono (h : c ≤ d) : fiter c ≤ fiter d :=
+@[gcongr] theorem fiter_mono (h : c ≤ d) : fiter c ≤ fiter d :=
   fiter_le (sup_le (nil_le_fiter d) ((seq_mono_left (h.trans (le_fiter_self d)) _).trans
     (fiter_seq_fiter d).le))
 
@@ -279,7 +279,7 @@ theorem infiter_unfold (c : C) : infiter c = c ⨾ infiter c :=
 theorem le_infiter (h : x ≤ c ⨾ x) : x ≤ infiter c :=
   OrderHom.le_gfp (infiterHom c) h
 
-theorem infiter_mono (h : c ≤ d) : infiter c ≤ infiter d :=
+@[gcongr] theorem infiter_mono (h : c ≤ d) : infiter c ≤ infiter d :=
   le_infiter ((infiter_unfold c).le.trans (seq_mono_left h _))
 
 theorem infiter_eq_seqPow_seq (c : C) (n : ℕ) : infiter c = seqPow c n ⨾ infiter c := by

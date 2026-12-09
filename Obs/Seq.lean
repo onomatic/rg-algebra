@@ -325,6 +325,7 @@ theorem sq_obs_of_tgt_none {x : Flagged P} (h : tgt x.obs = none) (y : Flagged P
   · change tgt p = none at h
     rw [sq_done_neg (by rw [h]; exact Option.some_ne_none _ ∘ Eq.symm)]
 
+@[gcongr]
 theorem sq_mono_left {a a' : Flagged P} (b : Flagged P) (h : a ≤ a') : sq a b ≤ sq a' b := by
   rcases h with rfl | ⟨ha, h⟩ | ⟨ha', h⟩ | ⟨ha, ha', h⟩ | ⟨e, hi⟩
   · exact le_rfl
@@ -337,6 +338,7 @@ theorem sq_mono_left {a a' : Flagged P} (b : Flagged P) (h : a ≤ a') : sq a b 
   · refine le_of_tgt_none ?_ (by rw [sq_obs_of_tgt_none hi]; exact hi)
     rw [sq_obs_of_tgt_none hi, sq_obs_of_tgt_none (e ▸ hi), e]
 
+@[gcongr]
 theorem sq_mono_right (a : Flagged P) {b b' : Flagged P} (h : b ≤ b') : sq a b ≤ sq a b' := by
   obtain ⟨p, _ | _ | _⟩ := a
   · exact le_rfl
@@ -431,7 +433,7 @@ def nil : Cmd (Flagged.fails P) :=
     rintro _ ⟨o, rfl⟩
     exact mem_lowerClosure.mpr ⟨_, ⟨o, rfl⟩, le_of_fail rfl (Prefix.refl _)⟩⟩
 
-theorem seq_mono {c c' d d' : Cmd (Flagged.fails P)} (hc : c ≤ c') (hd : d ≤ d') :
+@[gcongr] theorem seq_mono {c c' d d' : Cmd (Flagged.fails P)} (hc : c ≤ c') (hd : d ≤ d') :
     c ⨾ d ≤ c' ⨾ d' :=
   lowerClosure_mono (image2_subset hc hd)
 

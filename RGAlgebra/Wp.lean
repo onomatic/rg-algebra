@@ -48,10 +48,10 @@ theorem resid_seq_le (s d : C) : resid s d ⨾ d ≤ s := le_resid_iff.mp le_rfl
 theorem gc_seq_resid (d : C) : GaloisConnection (· ⨾ d) (resid · d) :=
   fun _ _ => le_resid_iff.symm
 
-theorem resid_mono_left (h : s ≤ s') : resid s d ≤ resid s' d :=
+@[gcongr] theorem resid_mono_left (h : s ≤ s') : resid s d ≤ resid s' d :=
   (gc_seq_resid d).monotone_u h
 
-theorem resid_anti_right (h : d ≤ d') : resid s d' ≤ resid s d :=
+@[gcongr] theorem resid_anti_right (h : d ≤ d') : resid s d' ≤ resid s d :=
   le_resid_iff.mpr ((seq_mono_right _ h).trans (resid_seq_le s d'))
 
 /-- Exact for sequential composition: the adjoints compose. -/
@@ -110,7 +110,7 @@ theorem seqL_bind (x : C) (m : Comp C β) (k : β → Comp C γ) :
     seqL x (m >>= k) = seqL x m >>= k := by
   rw [← cmd_bind_eq, ← cmd_bind_eq, bind_assoc]
 
-theorem seqL_mono {x y : C} (h : x ≤ y) (m : Comp C β) : seqL x m ≤ seqL y m :=
+@[gcongr] theorem seqL_mono {x y : C} (h : x ≤ y) (m : Comp C β) : seqL x m ≤ seqL y m :=
   ⟨seq_mono_left h _, fun _ => seq_mono_left h _⟩
 
 /-- The weakest precondition of `m` for `Q`: the weakest command after which `m` meets
@@ -134,11 +134,11 @@ theorem le_spec_of_le_wp {m : Comp C β} {Q : β → C} {x : C} (h : x ≤ wp m 
     m ≤ spec Q :=
   le_spec_iff.mpr (hx.trans h)
 
-theorem wp_mono {m : Comp C β} {Q Q' : β → C} (h : ∀ b, Q b ≤ Q' b) : wp m Q ≤ wp m Q' :=
+@[gcongr] theorem wp_mono {m : Comp C β} {Q Q' : β → C} (h : ∀ b, Q b ≤ Q' b) : wp m Q ≤ wp m Q' :=
   le_wp_iff.mpr ((seqL_wp_le m Q).trans (spec_mono h))
 
 /-- A program refining another has at least its weakest preconditions. -/
-theorem wp_anti {m m' : Comp C β} (h : m ≤ m') (Q : β → C) : wp m' Q ≤ wp m Q :=
+@[gcongr] theorem wp_anti {m m' : Comp C β} (h : m ≤ m') (Q : β → C) : wp m' Q ≤ wp m Q :=
   le_wp_iff.mpr (le_trans ⟨seq_mono_right _ h.1, fun b => seq_mono_right _ (h.2 b)⟩
     (seqL_wp_le m' Q))
 

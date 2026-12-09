@@ -51,10 +51,11 @@ theorem relyQuot_par_le (hi : i ∥ ⊥ = ⊥) (c : C) : relyQuot c i ∥ i ≤ 
   le_antisymm ((par_skip _).symm.le.trans (relyQuot_par_le (skip_par ⊥) c))
     (le_sSup (show c ∥ skip ≤ c from (par_skip c).le))
 
-theorem relyQuot_mono (h : c ≤ d) (i : C) : relyQuot c i ≤ relyQuot d i :=
+@[gcongr] theorem relyQuot_mono (h : c ≤ d) (i : C) : relyQuot c i ≤ relyQuot d i :=
   sSup_le_sSup fun _ hx => le_trans hx h
 
 /-- A larger environment leaves less. -/
+@[gcongr]
 theorem relyQuot_anti (hj : j ∥ ⊥ = ⊥) (h : i ≤ j) (c : C) : relyQuot c j ≤ relyQuot c i :=
   le_sSup ((par_mono_right _ h).trans (relyQuot_par_le hj c))
 
@@ -135,7 +136,7 @@ theorem rely_par_guar_le (r : Set (α × α)) : (rely r : C) ∥ guar r ≤ rely
   rgSpec_par subset_rfl (Set.subset_univ r) subset_rfl subset_rfl subset_rfl
     (Set.subset_univ r)
 
-theorem rely_mono {r r' : Set (α × α)} (h : r ⊆ r') : (rely r' : C) ≤ rely r :=
+@[gcongr] theorem rely_mono {r r' : Set (α × α)} (h : r ⊆ r') : (rely r' : C) ≤ rely r :=
   rgSpec_mono h subset_rfl
 
 theorem pspec_par_chaos (q : Set (α × α)) : (pspec q : C) ∥ chaos = pspec q := by

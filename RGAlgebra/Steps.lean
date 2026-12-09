@@ -46,7 +46,7 @@ theorem step_union (r s : Set (α × α)) : (π (r ∪ s) : C) = π r ⊔ π s :
   have := step_sSup (C := C) {r, s}
   rwa [Set.sSup_eq_sUnion, Set.sUnion_pair, iSup_pair] at this
 
-theorem step_mono {r s : Set (α × α)} (h : r ⊆ s) : (π r : C) ≤ π s := by
+@[gcongr] theorem step_mono {r s : Set (α × α)} (h : r ⊆ s) : (π r : C) ≤ π s := by
   rw [← Set.union_eq_right.mpr h, step_union]
   exact le_sup_left
 

@@ -74,7 +74,7 @@ theorem le_libE (c : C) : c ≤ libE P L c := (hL.adj c (hL.mem c)).mp le_rfl
 theorem L_mono {c d : C} (h : c ≤ d) : L c ≤ L d :=
   (hL.adj c (hL.mem d)).mpr (h.trans (le_libE hL d))
 
-theorem libE_mono {c d : C} (h : c ≤ d) : libE P L c ≤ libE P L d :=
+@[gcongr] theorem libE_mono {c d : C} (h : c ≤ d) : libE P L c ≤ libE P L d :=
   par_mono_right P (L_mono hL h)
 
 theorem libE_libE (c : C) : libE P L (libE P L c) = libE P L c :=

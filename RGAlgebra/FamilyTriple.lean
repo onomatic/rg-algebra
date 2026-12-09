@@ -104,7 +104,7 @@ theorem FTriple.conseq {m : Comp C β} {q q' : β → Set α} (hp : p' ⊆ p) (h
   FTripleS.conseq (S := fun _ => false) (s := true) hp hq h
 
 /-- A stronger rely and a weaker guarantee. -/
-theorem FTriple.mono_rg {r' g' : Set (α × α)} {m : Comp C β} {q : β → Set α} (hr : r' ⊆ r)
+@[gcongr] theorem FTriple.mono_rg {r' g' : Set (α × α)} {m : Comp C β} {q : β → Set α} (hr : r' ⊆ r)
     (hg : g ⊆ g') (h : FTriple F r g p m q) : FTriple F r' g' p m q :=
   STriple.conseq subset_rfl (fun _ => F.mono_rg hr hg) h
 
@@ -220,7 +220,7 @@ theorem FTriple.inv [Nonempty β] {m : Comp C β} {q : β → Set α} {i : Set �
   FTripleS.inv (S := fun _ => false) (s := true) hi h
 
 /-- A stronger rely and a weaker guarantee. -/
-theorem FTripleS.mono_rg {r' g' : Set (α × α)} {m : Comp C β} {s : Bool} {S : β → Bool}
+@[gcongr] theorem FTripleS.mono_rg {r' g' : Set (α × α)} {m : Comp C β} {s : Bool} {S : β → Bool}
     {q : β → Set α} (hr : r' ⊆ r) (hg : g ⊆ g') (h : FTripleS F s r g p m S q) :
     FTripleS F s r' g' p m S q :=
   STriple.conseq subset_rfl (fun _ => F.mono_rg hr hg) h

@@ -95,7 +95,7 @@ ends related by `Q`. -/
 noncomputable def rwp (r g : Set (α × α)) (m : Comp C β) (Q : β → α → α → Prop) : α → α → Prop :=
   fun s t => (rgt r g {(s, t)} : C) ≤ Comp.wp m fun b => embed r g (Q b)
 
-theorem embed_mono {P P' : α → α → Prop} (h : ∀ s t, P s t → P' s t) :
+@[gcongr] theorem embed_mono {P P' : α → α → Prop} (h : ∀ s t, P s t → P' s t) :
     (embed r g P : C) ≤ embed r g P' :=
   iSup_le fun p => le_iSup_of_le ⟨p.1, h _ _ p.2⟩ le_rfl
 

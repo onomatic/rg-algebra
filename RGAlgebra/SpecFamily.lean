@@ -57,6 +57,8 @@ structure RGFamily (C : Type*) (α : Type*) [RelyGuaranteeAlgebra C] [Tests C (S
   par_le [InfiniteSync C α] {s₁ s₂ : Bool} {r g₁ g₂ q₁ q₂ : Set (α × α)} :
     spec s₁ (r ∪ g₂) g₁ q₁ ∥ spec s₂ (r ∪ g₁) g₂ q₂ ≤ spec (s₁ || s₂) r (g₁ ∪ g₂) (q₁ ∩ q₂)
 
+attribute [gcongr] RGFamily.mono_rg
+
 variable {α : Type*} {C : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α)] [SyncSteps C α]
 
 /-- Total correctness: the flag is ignored, since a terminating specification takes what steps

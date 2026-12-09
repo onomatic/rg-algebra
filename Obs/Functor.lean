@@ -111,7 +111,7 @@ def map (F : SeqHom P P') (x : Flagged P) : Flagged P' := ⟨F x.obs, x.st⟩
 
 variable (F : SeqHom P P')
 
-theorem map_mono : Monotone (map F) := by
+@[gcongr] theorem map_mono : Monotone (map F) := by
   intro x y h
   rcases le_iff.mp h with rfl | ⟨hx, h⟩ | ⟨hy, h⟩ | ⟨hx, hy, hj⟩ | ⟨e, hi⟩
   · exact le_rfl

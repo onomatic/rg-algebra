@@ -221,6 +221,7 @@ theorem wconj_idem {r : α → α → Prop} (hr : ∀ x, r x x) (A : LowerSet α
     mem_wconj_iff.mpr ⟨x, le_rfl, Or.inl ⟨hx, x, hx, hr x⟩⟩
   obtain ⟨y, hxy, ⟨hy, -⟩ | ⟨-, hy⟩⟩ := mem_wconj_iff.mp hx <;> exact A.lower hxy hy
 
+@[gcongr]
 theorem wconj_mono {r : α → α → Prop} {A A' B B' : LowerSet α} (hA : A ≤ A') (hB : B ≤ B') :
     wconj r A B ≤ wconj r A' B' := fun x hx => by
   obtain ⟨y, hxy, ⟨hy, z, hz, hyz⟩ | ⟨⟨z, hz, hyz⟩, hy⟩⟩ := mem_wconj_iff.mp hx

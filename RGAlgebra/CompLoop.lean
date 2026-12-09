@@ -52,6 +52,7 @@ namespace Comp
 
 variable {C : Type*} [SeqAlgebra C] {β γ : Type}
 
+@[gcongr]
 theorem bind_mono {m m' : Comp C β} (hm : m ≤ m') {k k' : β → Comp C γ} (hk : ∀ b, k b ≤ k' b) :
     m >>= k ≤ m' >>= k' :=
   ⟨sup_le_sup hm.1 (iSup_mono fun b => seq_mono (hm.2 b) (hk b).1),

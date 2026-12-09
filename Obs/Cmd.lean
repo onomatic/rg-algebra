@@ -152,7 +152,7 @@ theorem conj_idem (c : Cmd Z) : c ⋒ c = c :=
 theorem inf_le_conj (c d : Cmd Z) : c ⊓ d ≤ c ⋒ d :=
   inf_le_wconj wle_refl _ _
 
-theorem conj_mono {c c' d d' : Cmd Z} (hc : c ≤ c') (hd : d ≤ d') : c ⋒ d ≤ c' ⋒ d' :=
+@[gcongr] theorem conj_mono {c c' d d' : Cmd Z} (hc : c ≤ c') (hd : d ≤ d') : c ⋒ d ≤ c' ⋒ d' :=
   wconj_mono hc hd
 
 theorem conj_sup (c d e : Cmd Z) : c ⋒ (d ⊔ e) = c ⋒ d ⊔ c ⋒ e :=

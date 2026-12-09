@@ -45,7 +45,7 @@ variable {C P : Type*} [SeqAlgebra C] [CompleteBooleanAlgebra P] [SeqTests C P]
 theorem test_sup (p q : P) : (τ (p ⊔ q) : C) = τ p ⊔ τ q := by
   rw [← sSup_pair, test_sSup, iSup_pair]
 
-theorem test_mono {p q : P} (h : p ≤ q) : (τ p : C) ≤ τ q := by
+@[gcongr] theorem test_mono {p q : P} (h : p ≤ q) : (τ p : C) ≤ τ q := by
   rw [← sup_of_le_right h, test_sup]
   exact le_sup_left
 

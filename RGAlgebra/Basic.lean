@@ -130,15 +130,15 @@ theorem seq_iSup_right {ι : Sort*} [Nonempty ι] (c : C) (f : ι → C) :
   rw [← sSup_empty, sSup_seq]
   simp
 
-theorem seq_mono_left (h : a ≤ b) (c : C) : a ⨾ c ≤ b ⨾ c := by
+@[gcongr] theorem seq_mono_left (h : a ≤ b) (c : C) : a ⨾ c ≤ b ⨾ c := by
   rw [← sup_of_le_right h, seq_sup_left]
   exact le_sup_left
 
-theorem seq_mono_right (c : C) (h : a ≤ b) : c ⨾ a ≤ c ⨾ b := by
+@[gcongr] theorem seq_mono_right (c : C) (h : a ≤ b) : c ⨾ a ≤ c ⨾ b := by
   rw [← sup_of_le_right h, seq_sup_right]
   exact le_sup_left
 
-theorem seq_mono (h₁ : a ≤ b) (h₂ : c ≤ d) : a ⨾ c ≤ b ⨾ d :=
+@[gcongr] theorem seq_mono (h₁ : a ≤ b) (h₂ : c ≤ d) : a ⨾ c ≤ b ⨾ d :=
   (seq_mono_left h₁ c).trans (seq_mono_right b h₂)
 
 /-! ### Runs that never finish -/
@@ -192,11 +192,11 @@ theorem iSup_par {ι : Sort*} [Nonempty ι] (f : ι → C) (a : C) :
   rw [par_comm, par_iSup]
   simp only [par_comm a]
 
-theorem par_mono_right (c : C) (h : a ≤ b) : c ∥ a ≤ c ∥ b := by
+@[gcongr] theorem par_mono_right (c : C) (h : a ≤ b) : c ∥ a ≤ c ∥ b := by
   rw [← sup_of_le_right h, par_sup]
   exact le_sup_left
 
-theorem par_mono (h₁ : a ≤ b) (h₂ : c ≤ d) : a ∥ c ≤ b ∥ d := by
+@[gcongr] theorem par_mono (h₁ : a ≤ b) (h₂ : c ≤ d) : a ∥ c ≤ b ∥ d := by
   calc a ∥ c ≤ a ∥ d := par_mono_right a h₂
     _ = d ∥ a := par_comm _ _
     _ ≤ d ∥ b := par_mono_right d h₁
@@ -211,11 +211,11 @@ theorem par_mono (h₁ : a ≤ b) (h₂ : c ≤ d) : a ∥ c ≤ b ∥ d := by
 theorem conj_sup (a b c : C) : a ⋒ (b ⊔ c) = a ⋒ b ⊔ a ⋒ c := by
   rw [← sSup_pair, conj_sSup a (Set.insert_nonempty _ _), iSup_pair]
 
-theorem conj_mono_right (c : C) (h : a ≤ b) : c ⋒ a ≤ c ⋒ b := by
+@[gcongr] theorem conj_mono_right (c : C) (h : a ≤ b) : c ⋒ a ≤ c ⋒ b := by
   rw [← sup_of_le_right h, conj_sup]
   exact le_sup_left
 
-theorem conj_mono (h₁ : a ≤ b) (h₂ : c ≤ d) : a ⋒ c ≤ b ⋒ d := by
+@[gcongr] theorem conj_mono (h₁ : a ≤ b) (h₂ : c ≤ d) : a ⋒ c ≤ b ⋒ d := by
   calc a ⋒ c ≤ a ⋒ d := conj_mono_right a h₂
     _ = d ⋒ a := conj_comm _ _
     _ ≤ d ⋒ b := conj_mono_right d h₁

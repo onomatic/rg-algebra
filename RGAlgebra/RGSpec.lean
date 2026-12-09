@@ -81,11 +81,11 @@ theorem guar_univ : (guar Set.univ : C) = chaos := by
 theorem atspec_eq (q : Set (α × α)) : (atspec q : C) = alone ⋒ tspec q := by
   rw [RGAlgebra.atspec, rgt_eq, alone, guar_univ, conj_assoc, chaos_conj]
 
-theorem rgt_mono {r g a b : Set (α × α)} (h : a ⊆ b) : (rgt r g a : C) ≤ rgt r g b :=
+@[gcongr] theorem rgt_mono {r g a b : Set (α × α)} (h : a ⊆ b) : (rgt r g a : C) ≤ rgt r g b :=
   conj_mono_right _ (tspec_mono h)
 
 /-- A weaker rely and a stronger guarantee refine. -/
-theorem rgt_mono_rg {r r' g g' q : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ g') :
+@[gcongr] theorem rgt_mono_rg {r r' g g' q : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ g') :
     (rgt r g q : C) ≤ rgt r' g' q :=
   conj_mono (conj_mono (rgSpec_mono subset_rfl hg) (rely_mono hr)) le_rfl
 
@@ -178,7 +178,7 @@ theorem parBig_insert [DecidableEq ι] {s : Finset ι} {i : ι} (h : i ∉ s) (c
     parBig (insert i s) c = c i ∥ parBig s c :=
   Finset.fold_insert h
 
-theorem parBig_mono {s : Finset ι} {c d : ι → C} (h : ∀ i ∈ s, c i ≤ d i) :
+@[gcongr] theorem parBig_mono {s : Finset ι} {c d : ι → C} (h : ∀ i ∈ s, c i ≤ d i) :
     parBig s c ≤ parBig s d := by
   classical
   induction s using Finset.induction_on with

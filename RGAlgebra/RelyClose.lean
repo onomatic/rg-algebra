@@ -192,7 +192,7 @@ def relyClose (r : Set (α × α)) (m : Comp C β) : Comp C β where
 theorem le_relyClose (r : Set (α × α)) (m : Comp C β) : m ≤ m.relyClose r :=
   ⟨le_rely_conj r _, fun _ => le_rely_conj r _⟩
 
-theorem relyClose_mono {m n : Comp C β} (h : m ≤ n) : m.relyClose r ≤ n.relyClose r :=
+@[gcongr] theorem relyClose_mono {m n : Comp C β} (h : m ≤ n) : m.relyClose r ≤ n.relyClose r :=
   ⟨conj_mono_right _ h.1, fun b => conj_mono_right _ (h.2 b)⟩
 
 @[simp] theorem relyClose_idem (r : Set (α × α)) (m : Comp C β) :

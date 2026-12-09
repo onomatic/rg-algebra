@@ -134,7 +134,7 @@ theorem rgStep_par_rgSpec {r₁ r₂ r g₁ g₂ g : Set (α × α)} (hr₁ : r 
 
 /-- Stepping, under a stronger rely and a weaker guarantee: a step outside the stronger rely
 aborts. -/
-theorem rgStep_mono_rg {r r' g g' : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ g') :
+@[gcongr] theorem rgStep_mono_rg {r r' g g' : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ g') :
     (rgStep r g : C) ≤ rgStep r' g' := by
   have hS := rgSpec_mono (C := C) hr hg
   calc (rgStep r g : C) = rgSpec r g ⨾ (atom g r ⨾ rgSpec r g) := by
@@ -149,7 +149,7 @@ theorem rgStep_mono_rg {r r' g g' : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ 
         rw [e]
         exact seq_mono_left (seq_mono_left (rgSpec_seq r' g') _) _
 
-theorem rgps_mono_rg {r r' g g' q : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ g') :
+@[gcongr] theorem rgps_mono_rg {r r' g g' q : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ g') :
     (rgps r g q : C) ≤ rgps r' g' q :=
   conj_mono (rgStep_mono_rg hr hg) le_rfl
 

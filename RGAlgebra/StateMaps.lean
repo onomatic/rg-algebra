@@ -440,7 +440,7 @@ theorem pull_rgp (r g q : Set (ρ × ρ)) :
     pull h hh (rgp r g q : K ρ) = rgp (relPre h r) (relPre h g) (relPre h q) := by
   rw [rgp, pull_conj, pull_rgSpec, pull_pspec, rgp]
 
-theorem push_mono {c d : K σ} (hcd : c ≤ d) : push h hh c ≤ push h hh d :=
+@[gcongr] theorem push_mono {c d : K σ} (hcd : c ≤ d) : push h hh c ≤ push h hh d :=
   (gc h hh c _).mpr (hcd.trans ((gc h hh d _).mp le_rfl))
 
 theorem gc' : GaloisConnection (push h hh : K σ → K ρ) (pull h hh) := fun c d => gc h hh c d

@@ -94,11 +94,11 @@ theorem rgt_le_rgp (r g q : Set (α × α)) : (rgt r g q : C) ≤ rgp r g q := b
   have h := (rgSpec_conj r Set.univ r g : (_ : C) ≤ _)
   rwa [Set.inter_self, Set.univ_inter] at h
 
-theorem rgp_mono {a b : Set (α × α)} (h : a ⊆ b) : (rgp r g a : C) ≤ rgp r g b :=
+@[gcongr] theorem rgp_mono {a b : Set (α × α)} (h : a ⊆ b) : (rgp r g a : C) ≤ rgp r g b :=
   conj_mono_right _ (pspec_mono h)
 
 /-- A weaker rely and a stronger guarantee refine. -/
-theorem rgp_mono_rg {r' g' q : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ g') :
+@[gcongr] theorem rgp_mono_rg {r' g' q : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ g') :
     (rgp r g q : C) ≤ rgp r' g' q :=
   conj_mono (rgSpec_mono hr hg) le_rfl
 
@@ -156,7 +156,7 @@ theorem rgps_le_rgp (r g q : Set (α × α)) : (rgps r g q : C) ≤ rgp r g q :=
   rw [rgp_eq]
   exact conj_mono (rgStep_le_rgSpec r g) le_rfl
 
-theorem rgps_mono {a b : Set (α × α)} (h : a ⊆ b) : (rgps r g a : C) ≤ rgps r g b :=
+@[gcongr] theorem rgps_mono {a b : Set (α × α)} (h : a ⊆ b) : (rgps r g a : C) ≤ rgps r g b :=
   conj_mono_right _ (pspec_mono h)
 
 theorem rgps_seq_rgp (a b : Set (α × α)) : (rgps r g a : C) ⨾ rgp r g b ≤ rgps r g (a ○ b) := by
@@ -475,7 +475,7 @@ theorem RGPTriple.while_ (f : Unit → γ → Comp C (ForInStep γ)) {I : γ →
   cases s <;> exact le_rfl
 
 /-- A stronger rely and a weaker guarantee. -/
-theorem RGPTriple.mono_rg {r' g' : Set (α × α)} {p : Set α} {m : Comp C β} {q : β → Set α}
+@[gcongr] theorem RGPTriple.mono_rg {r' g' : Set (α × α)} {p : Set α} {m : Comp C β} {q : β → Set α}
     (hr : r' ⊆ r) (hg : g ⊆ g') (h : RGPTriple r g p m q) : RGPTriple r' g' p m q :=
   STriple.conseq subset_rfl (fun _ => rgp_mono_rg hr hg) h
 

@@ -94,14 +94,14 @@ theorem env_union (r s : Set (α × α)) : (ε (r ∪ s) : C) = ε r ⊔ ε s :=
   have := env_sSup (C := C) {r, s}
   rwa [Set.sSup_eq_sUnion, Set.sUnion_pair, iSup_pair] at this
 
-theorem env_mono {r s : Set (α × α)} (h : r ⊆ s) : (ε r : C) ≤ ε s := by
+@[gcongr] theorem env_mono {r s : Set (α × α)} (h : r ⊆ s) : (ε r : C) ≤ ε s := by
   rw [← Set.union_eq_right.mpr h, env_union]
   exact le_sup_left
 
 theorem atom_empty (r : Set (α × α)) : (atom ∅ r : C) = ε r := by
   rw [atom, step_empty, bot_sup_eq]
 
-theorem atom_mono {g g' r r' : Set (α × α)} (hg : g ⊆ g') (hr : r ⊆ r') :
+@[gcongr] theorem atom_mono {g g' r r' : Set (α × α)} (hg : g ⊆ g') (hr : r ⊆ r') :
     (atom g r : C) ≤ atom g' r' :=
   sup_le_sup (step_mono hg) (env_mono hr)
 
@@ -388,7 +388,7 @@ theorem rgSpec_conj (r₁ g₁ r₂ g₂ : Set (α × α)) :
 /-! ### Monotonicity and sequencing -/
 
 /-- A larger guarantee or a smaller rely gives a weaker specification. -/
-theorem rgSpec_mono {r r' g g' : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ g') :
+@[gcongr] theorem rgSpec_mono {r r' g g' : Set (α × α)} (hr : r' ⊆ r) (hg : g ⊆ g') :
     (rgSpec r g : C) ≤ rgSpec r' g' := by
   refine le_rgSpec ?_
   conv_lhs => rw [rgSpec_unfold r g]
@@ -423,7 +423,7 @@ theorem assert_seq_mono {p p' : Set α} (hp : p' ⊆ p) (c : C) :
   exact sup_le (test_seq_split_le _ _ _)
     (le_sup_of_le_right (seq_mono_left (test_mono (Set.compl_subset_compl.mpr hp)) _))
 
-theorem spec_mono {p p' : Set α} {r r' g g' : Set (α × α)} (hp : p' ⊆ p) (hr : r' ⊆ r)
+@[gcongr] theorem spec_mono {p p' : Set α} {r r' g g' : Set (α × α)} (hp : p' ⊆ p) (hr : r' ⊆ r)
     (hg : g ⊆ g') : (spec p r g : C) ≤ spec p' r' g' :=
   (assert_seq_mono hp _).trans (seq_mono_right _ (rgSpec_mono hr hg))
 
