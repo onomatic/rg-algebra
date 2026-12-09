@@ -55,7 +55,11 @@ the head of the program:
   specification (`Comp.loopForIn_le_spec`). When termination rests on the shared state, the
   variant is given on the state instead, `rg_vcgen [(S, ⟨v⟩)]`: each iteration from where `v` is
   below `k + 1`, followed by the rest of the loop asserted to start below `k`, meets `S`
-  (`Comp.loopForIn_le_spec_of_stateVariant`). So the rely must not increase `v`. A loop that
+  (`Comp.loopForIn_le_spec_of_stateVariant`). So the rely must not increase `v`. When the bound
+  is not a function of the state, it is kept as ghost state, `rg_vcgen [(S, ⟨J⟩)]` with `J k b`
+  the states at bound `k` (`Comp.GhostBound`): each iteration from a state at bound `k`, followed
+  by the rest of the loop from a state at a smaller bound, meets `S`, and the loop is entered
+  from a state at some bound (`Comp.loopForIn_le_spec_of_bound`). A loop that
   need not exit is given its partial specification alone, `rg_vcgen [S]` with
   `S b c = rgp r g (R b c)`: each iteration either exits related by `R b c`, or continues,
   taking a step, related so that the rest of the loop then relates by `R b c`
@@ -76,7 +80,12 @@ the head of the program:
 * a program specified by a hypothesis `h : ∀ …, m ≤ Comp.spec …`, by that, its parameters fixed
   by the program: so a program with unknown parts, a variable or a deeply embedded program's
   meaning `denote c`, say, is proved from specifications of those parts, as rules for every
-  program of a language are (`RGAlgebraTest/DeepEmbedding.lean`). In `Comp.par`, a thread is
+  program of a language are (`RGAlgebraTest/DeepEmbedding.lean`). Premises of the hypothesis
+  that the program does not settle (`c ∈ K`, for a code `c` read from the state) are asserted
+  before its specification, and so become part of the precondition
+  (`Comp.le_wp_of_imp_le_spec`). A hypothesis is used wherever it matches, inside a branch of a
+  `match` too, so that a program fetched from the state is taken by its specification and never
+  run; In `Comp.par`, a thread is
   likewise taken by its hypothesis first;
 * any other named program with a registered specification (`@[rg_spec]`), by that; otherwise a
   rewrite by `rg_unfold` (an interface's instance at programs, as for `MonadWorld`), and
@@ -533,6 +542,26 @@ def familyLemma (n : Name) (F r g : Expr) : MetaM Expr := do
     unless ← isDefEq args[i]! v do throwError "rg_vcgen: {n} does not fit the family"
   instantiateMVars (mkAppN lem args)
 
+/-- Close a goal by cases on one of the variables it mentions, each case by `simp`. -/
+def closeByCases (g : MVarId) : TacticM (Option (List MVarId)) := g.withContext do
+  let t ← instantiateMVars (← g.getType)
+  for fv in (collectFVars {} t).fvarIds do
+    let ty ← whnfD (← fv.getType)
+    let .const n _ := ty.getAppFn | continue
+    unless ← isInductive n do continue
+    let saved ← saveState
+    try
+      let subs ← g.cases fv
+      let mut ok := true
+      for sg in subs do
+        setGoals [sg.mvarId]
+        evalTactic (← `(tactic| try (simp; done)))
+        unless (← getGoals).isEmpty do ok := false
+      if ok then return some []
+      saved.restore
+    catch _ => saved.restore
+  return none
+
 /-- Close a condition on flags, `s' = true → s = true`: by assigning one to the other, or by
 simplifying. What is left says an iteration that continues may not take a step. -/
 def closeFlag (g : MVarId) : TacticM (List MVarId) := do
@@ -546,7 +575,13 @@ def closeFlag (g : MVarId) : TacticM (List MVarId) := do
   if closed then return []
   setGoals [g]
   evalTactic (← `(tactic| try simp))
-  getGoals
+  let gs ← getGoals
+  -- A flag by cases on a value matched on, `Option.rec false (fun _ => false) v = false` say:
+  -- the same cases.
+  if let [g'] := gs then
+    if let some [] ← closeByCases g' then return []
+  return gs
+
 
 mutual
 
@@ -621,13 +656,36 @@ partial def ruleCore (ctx : Ctx) (g : MVarId) (prog : Expr) : TacticM (List MVar
     | _, _ => pure head
   -- A program a hypothesis specifies, an unknown part of the program say: use the hypothesis.
   for h in ← localSpecs g do
-    let r ← observing? do
+    -- In the goal's context: a variable a `match` introduced may be the program's argument.
+    let r ← g.withContext <| observing? do
       let some [h', hP] ← tryApply g ``Comp.le_wp_of_le_spec | failure
       let some gs ← applySpecExpr? h' h | failure
       for g' in gs do
         if (← g'.isAssigned) then continue
         if ← isProp (← g'.getType) then failure
       return hP
+    if let some hP := r then return ← wpCore ctx hP
+    -- With premises of its own left (`c ∈ K`, say): they are asserted before its specification.
+    let r ← g.withContext <| observing? do
+      let some [hi, hP] ← tryApply g ``Comp.le_wp_of_imp_le_spec | failure
+      let (hφ, hi) ← hi.intro1
+      hi.withContext do
+        let some gs ← applySpecExpr? hi h | failure
+        let props ← gs.filterM fun g' => do
+          return !(← g'.isAssigned) && (← isProp (← g'.getType))
+        if props.isEmpty then failure
+        let tys ← props.mapM fun p => do instantiateMVars (← p.getType)
+        if tys.any (·.hasExprMVar) then failure
+        -- The premises as one conjunction, each its projection.
+        let φ ← tys.dropLast.foldrM (fun t acc => mkAppM ``And #[t, acc]) tys.getLast!
+        unless ← isDefEq (← hφ.getType) φ do failure
+        let mut cur := mkFVar hφ
+        for (p, i) in props.zipIdx do
+          if i + 1 == props.length then p.assign cur
+          else
+            p.assign (← mkAppM ``And.left #[cur])
+            cur ← mkAppM ``And.right #[cur]
+        return hP
     if let some hP := r then return ← wpCore ctx hP
   -- A `match`: the precondition is the same case analysis; split and continue. A discriminant
   -- that is not a variable is generalised to one, after the precondition is fixed.
@@ -869,8 +927,52 @@ partial def loopForInRule (ctx : Ctx) (g : MVarId) : TacticM (List MVarId) := do
   let some inv ← ctx.next | return [g]
   if let some r ← loopForInWith ctx g inv false then return r
   if let some r ← loopForInWith ctx g inv true then return r
+  if let some r ← loopForInGhost ctx g inv then return r
   if let some r ← loopForInPartial ctx g inv then return r
   return [g]
+
+/-- The `while` rule with a bound kept as ghost state, given as `(S, ⟨J⟩)` (`Comp.GhostBound`):
+each iteration from a state at bound `k`, followed by the rest of the loop from a state at a
+smaller bound, is reduced, and the loop is entered from a state at some bound. `none` if the
+given pair does not fit. -/
+partial def loopForInGhost (ctx : Ctx) (g : MVarId) (inv : Term) :
+    TacticM (Option (List MVarId)) := do
+  let saved ← saveState
+  let some gs ← observing? (g.apply (← mkConstWithFreshMVarLevels ``Comp.le_wp_loopForIn_bound)
+    { newGoals := .all }) | return none
+  let mut sVar? := none
+  let mut jVar? := none
+  let mut rest := []
+  for g' in gs do
+    match (← g'.getTag).getString! with
+    | "S" => sVar? := some g'
+    | "J" => jVar? := some g'
+    | _ => rest := rest ++ [g']
+  let (some sVar, some jVar) := (sVar?, jVar?) | saved.restore; return none
+  let .forallE _ _ (.forallE _ γ (.app (.const ``Set _) α) _) _ ← instantiateMVars (← jVar.getType)
+    | saved.restore; return none
+  let ty ← mkAppM ``Prod #[← sVar.getType, ← mkAppM ``Comp.GhostBound #[γ, α]]
+  let value? ← observing? <| sVar.withContext <| Term.withoutErrToSorry do
+    let e ← Term.elabTermEnsuringType inv ty
+    Term.synthesizeSyntheticMVarsNoPostponing
+    instantiateMVars e
+  let some value := value? | saved.restore; return none
+  let (sVal, jVal) ← if value.isAppOfArity ``Prod.mk 4 then
+      pure (value.appFn!.appArg!, value.appArg!)
+    else pure (← mkAppM ``Prod.fst #[value], ← mkAppM ``Prod.snd #[value])
+  sVar.assign sVal
+  jVar.assign <| ← if jVal.isAppOfArity ``Comp.GhostBound.mk 3 then pure jVal.appArg!
+    else mkAppM ``Comp.GhostBound.inv #[jVal]
+  let left ← rest.filterM fun g' => return !(← g'.isAssigned)
+  -- Each iteration, at bound `k`, followed by the rest of the loop at a smaller bound.
+  let [hstep, h] := left | return some left
+  let names ← hstep.withContext do
+    let lctx ← getLCtx
+    return [`k, `b].map lctx.getUnusedName
+  let (_, hstep) ← hstep.introN 2 names
+  let steps ← normalizeIteration hstep none
+  let r ← steps.mapM (vcgenGoal ctx · `step)
+  return some (r.flatten ++ (← wpCore ctx h))
 
 /-- The `while` rule for a loop that need not exit, with a family of partial specifications of
 the rest of the loop given alone, without a variant: each iteration is reduced with the flag
@@ -1084,6 +1186,14 @@ syntax (name := rgVcgen) "rg_vcgen" (" [" term,* "]")? (" with " tacticSeq)? : t
       evalTactic (← `(tactic| try (($tac); done)))
       closed := closed ++ (← getGoals)
     out := closed
+  -- Values nothing constrained, such as the flag of a branch that owes no step: any will do.
+  for m in ← getMVars (← instantiateMVars (mkMVar g)) do
+    if out.contains m || (← m.isAssigned) then continue
+    unless (← m.getKind).isNatural do continue
+    let ty ← instantiateMVars (← m.getType)
+    if ← isProp ty then continue
+    if let some inst ← synthInstance? (← mkAppM ``Inhabited #[ty]) then
+      m.assign (← mkAppOptM ``Inhabited.default #[ty, inst])
   setGoals (out.toList ++ rest)
 
 end RGAlgebra

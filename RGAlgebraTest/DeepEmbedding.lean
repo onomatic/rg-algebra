@@ -99,4 +99,23 @@ example (h : ∀ n, ((Cmd.assign (· + n)).denote : Comp C Unit) ≤
       Comp.spec fun _ => atspec {x | x.2 = x.1 + 5} := by
   rg_vcgen with grind
 
+/-- A hypothesis with a premise of its own: the premise is asserted before its specification,
+and left to the condition. A hypothesis is used wherever it matches, the whole program included,
+so this one is about assignments only. -/
+example (h : ∀ n, n ≠ 0 → ((Cmd.assign (· + n)).denote : Comp C Unit) ≤
+      Comp.spec fun _ => atspec {x | x.1 < x.2}) :
+    ((Cmd.seq (.assign (· + 2)) (.assign (· + 3))).denote : Comp C Unit) ≤
+      Comp.spec fun _ => atspec {x | x.1 + 2 ≤ x.2} := by
+  rg_vcgen with grind
+
+/-- A program chosen by a `match` on a value, each branch by the hypothesis at its argument. -/
+example (v : Option Cmd) (P : Set (ℕ × ℕ)) (hP : ∀ s, (s, s) ∈ P)
+    (h : ∀ c : Cmd, (c.denote : Comp C Unit) ≤ Comp.spec fun _ => atspec P) :
+    (match v with
+      | some c => Cmd.denote c
+      | none => pure () : Comp C Unit) ≤ Comp.spec fun _ => atspec P := by
+  rg_vcgen
+  intro s
+  cases v <;> simp_all
+
 end DeepEmbedding

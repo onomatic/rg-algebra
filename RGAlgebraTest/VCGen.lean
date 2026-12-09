@@ -8,7 +8,7 @@ specification. The guarantees are trivial, so the tactic leaves one verification
 Then a `match` on a value read: the precondition is a case analysis on it. Then a one-state
 triple (`Comp.RGTriple`), whose precondition is a test, programs in `StateT`, `ExceptT` and
 `OptionT` over `Comp`, loops over ranges and arrays, Lean's `while` with variants on the accumulator and
-on the shared state, `break` and early `return`, with the conditions closed by `rg_vcgen with`.
+on the shared state, and with a bound kept as ghost state, `break` and early `return`, with the conditions closed by `rg_vcgen with`.
 Larger uses are the loops of `Sieve.remAll_le` and `FindP.search_le`, and the parallel
 compositions of `Sieve.sieve_impl` and `FindP.findP_le`.
 -/
@@ -205,6 +205,17 @@ def drain : Comp C Unit := do
 
 example : (drain : Comp C Unit) ≤ Comp.spec fun _ => rgt down Set.univ {x | x.2 = 0} := by
   rg_vcgen [((fun _ _ => rgt down Set.univ {x | x.2 = 0}), ⟨id⟩)] with grind [down, dec]
+
+/-- The same loop with its bound kept as ghost state, `⟨J⟩` (`Comp.GhostBound`): the states at
+bound `k` are those where the variable is `k`. The bound need not be a function of the state. -/
+example : (drain : Comp C Unit) ≤ Comp.spec fun _ => rgt down Set.univ {x | x.2 = 0} := by
+  rg_vcgen [((fun _ _ => rgt down Set.univ {x | x.2 = 0}), ⟨fun k _ => {s | s = k}⟩)]
+  case vc => exact fun s => Set.mem_iUnion.mpr ⟨s, rfl⟩
+  case step =>
+    rintro s rfl
+    refine ⟨fun h y hy y₁ hy₁ y₂ hy₂ => Set.mem_iUnion₂.mpr ⟨y₂, ?_, rfl⟩, fun h => by simpa using h⟩
+    simp only [down, dec, Set.mem_setOf_eq, id] at *
+    omega
 
 opaque mystery : Comp C Unit
 

@@ -320,6 +320,86 @@ theorem le_wp_loopForIn_state {γ : Type} {f : Unit → γ → Comp C (ForInStep
     (h : x ≤ wp (spec (S b)) Q) : x ≤ wp (forIn Lean.Loop.mk b f) Q :=
   le_wp_of_le_spec (loopForIn_le_spec_of_stateVariant v hstep b) h
 
+/-! ### Loops with a bound kept as ghost state -/
+
+/-- Asserting each of a family is asserting their union. -/
+theorem iInf_assert_seq_le_iUnion {ι : Sort*} (p : ι → Set α) (c : C) :
+    ⨅ i, assert (p i) ⨾ c ≤ assert (⋃ i, p i) ⨾ c := by
+  rw [le_assert_seq_iff]
+  calc τ (⋃ i, p i) ⨾ ⨅ i, assert (p i) ⨾ c = ⨆ i, τ (p i) ⨾ ⨅ j, assert (p j) ⨾ c := by
+        rw [show (⋃ i, p i) = ⨆ i, p i from rfl, test_iSup, seq_iSup_left]
+    _ ≤ ⨆ i, τ (p i) ⨾ (assert (p i) ⨾ c) := iSup_mono fun i => seq_mono_right _ (iInf_le _ i)
+    _ = ⨆ i, τ (p i) ⨾ c := by simp_rw [← SeqAlgebra.seq_assoc, test_seq_assert]
+    _ ≤ c := iSup_le fun i => (seq_mono_left (test_le_nil _) _).trans_eq (SeqAlgebra.nil_seq _)
+
+theorem iInf_seqL_assert_le_iUnion {ι : Sort*} (p : ι → Set α) (m : Comp C β) :
+    ⨅ i, seqL (assert (p i)) m ≤ seqL (assert (⋃ i, p i)) m :=
+  le_def.mpr ⟨(iInf_div _).trans_le (iInf_assert_seq_le_iUnion p _),
+    fun b => (iInf_ret _ b).trans_le (iInf_assert_seq_le_iUnion p _)⟩
+
+/-- A program meeting a specification under a hypothesis meets it once the hypothesis is
+asserted: where it fails, anything goes. -/
+theorem le_seqL_assert_of_imp {φ : Prop} {m m' : Comp C β}
+    (h : φ → m ≤ m') : m ≤ seqL (assert {_s : α | φ}) m' := by
+  by_cases hφ : φ
+  · simp only [hφ, Set.setOf_true, assert_univ]
+    exact (h hφ).trans (le_def.mpr ⟨(SeqAlgebra.nil_seq _).ge, fun _ => (SeqAlgebra.nil_seq _).ge⟩)
+  · simp only [hφ, Set.setOf_false, assert_empty]
+    exact le_def.mpr ⟨by change _ ≤ ⊤ ⨾ _; rw [AbortSeq.top_seq]; exact le_top,
+      fun _ => by change _ ≤ ⊤ ⨾ _; rw [AbortSeq.top_seq]; exact le_top⟩
+
+/-- So a program meeting a specification under a hypothesis can be replaced by the
+specification with the hypothesis asserted first. -/
+theorem le_wp_of_imp_le_spec {x : C} {φ : Prop} {m : Comp C β}
+    {P Q : β → C} (h : φ → m ≤ spec P) (hP : x ≤ wp (seqL (assert {_s : α | φ}) (spec P)) Q) :
+    x ≤ wp m Q :=
+  hP.trans (wp_anti (le_seqL_assert_of_imp h) Q)
+
+/-- A `while` or `repeat` loop whose termination rests on a bound kept as ghost state: `J k b`,
+the states at bound `k` with loop value `b`. From a state at bound `k`, an iteration followed by
+the rest of the loop from a state at a smaller bound meets the loop's specification; so from a
+state at any bound, the loop meets it. The bound need not be a function of the state, as a
+variant (`loopForIn_le_spec_of_stateVariant`) is. By strong induction on the bound. -/
+theorem loopForIn_le_spec_of_bound {γ : Type} {f : Unit → γ → Comp C (ForInStep γ)}
+    {S : γ → γ → C} (J : ℕ → γ → Set α)
+    (hstep : ∀ k b, (f () b >>= fun r => match r with
+        | .done b' => pure b'
+        | .yield b' => seqL (assert (⋃ n, ⋃ (_ : n < k), J n b')) (spec (S b'))) ≤
+      seqL (assert (J k b)) (spec (S b)))
+    (b : γ) : forIn Lean.Loop.mk b f ≤ seqL (assert (⋃ k, J k b)) (spec (S b)) := by
+  have h : ∀ k b, forIn Lean.Loop.mk b f ≤ seqL (assert (J k b)) (spec (S b)) := by
+    intro k
+    induction k using Nat.strong_induction_on with
+    | _ k ih =>
+      intro b
+      change Lean.Loop.forIn _ b f ≤ _
+      rw [Lean.Loop.forIn_eq_of_monadTail]
+      refine (bind_mono le_rfl fun r => ?_).trans (hstep k b)
+      cases r with
+      | done b' => exact le_rfl
+      | yield b' =>
+        refine le_trans (le_iInf fun n => ?_) (iInf_seqL_assert_le_iUnion _ _)
+        exact le_trans (le_iInf fun hn => ih n hn b') (iInf_seqL_assert_le_iUnion _ _)
+  exact (le_iInf fun k => h k b).trans (iInf_seqL_assert_le_iUnion _ _)
+
+/-- A bound kept as ghost state, for `rg_vcgen`: `⟨J⟩`, with `J k b` the states at bound `k`
+with loop value `b`. -/
+structure GhostBound (γ α : Type*) where
+  /-- The states at each bound, for each loop value. -/
+  inv : ℕ → γ → Set α
+
+/-- So a precondition for the specification of such a loop, from a state at some bound, is one
+for the loop. -/
+theorem le_wp_loopForIn_bound {γ : Type} {f : Unit → γ → Comp C (ForInStep γ)}
+    {S : γ → γ → C} {J : ℕ → γ → Set α} {b : γ} {x : C} {Q : γ → C}
+    (hstep : ∀ k b, (f () b >>= fun r => match r with
+        | .done b' => pure b'
+        | .yield b' => seqL (assert (⋃ n, ⋃ (_ : n < k), J n b')) (spec (S b'))) ≤
+      seqL (assert (J k b)) (spec (S b)))
+    (h : x ≤ wp (seqL (assert (⋃ k, J k b)) (spec (S b))) Q) :
+    x ≤ wp (forIn Lean.Loop.mk b f) Q :=
+  h.trans (wp_anti (loopForIn_le_spec_of_bound J hstep b) Q)
+
 /-- A program meets relational specifications when its relational weakest precondition holds of
 the identity. -/
 theorem le_spec_of_le_wp_rgt {m : Comp C β} {Q : β → C} {pre : Set (α × α)}
