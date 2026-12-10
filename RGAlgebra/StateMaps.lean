@@ -372,6 +372,11 @@ theorem pull_sInf (S : Set (K ρ)) : pull h hh (sInf S) = ⨅ c ∈ S, pull h hh
 theorem pull_top : pull h hh (⊤ : K ρ) = ⊤ :=
   (GaloisConnection.u_top (fun c d => gc h hh c d) : _)
 
+/-- An assertion pulls back to the assertion of the preimage. -/
+theorem pull_assert (p : Set ρ) : pull h hh (assert p : K ρ) = assert (h ⁻¹' p) := by
+  rw [assert, assert, (pull h hh).map_sup, (pull h hh).map_seq, pull_test, pull_test, pull_top,
+    Set.preimage_compl]
+
 theorem pull_iter (c : K ρ) : pull h hh (iter c) = iter (pull h hh c) :=
   (pull h hh).map_iter (pull_sInf h hh) c
 

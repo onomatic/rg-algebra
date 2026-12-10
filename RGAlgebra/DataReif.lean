@@ -45,7 +45,9 @@ by the junction law (`StateMaps.push_seq_iter`).
   With the whole state hidden (`hiddenLens`) the concrete program runs alone.
 
 The tactic `dr_vcgen` (`RGAlgebra.DataReifVCGen`) applies these and hands the concrete program
-to `rg_vcgen`.
+to `rg_vcgen`. Here the lens also fixes the environment: it changes the observable part alone.
+`RGAlgebra.DataReifEnv` gives the environment as a relation of its own, for a block running
+beside devices or under a caller that leaves observed state alone.
 -/
 
 namespace RGAlgebra

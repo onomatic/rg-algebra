@@ -29,6 +29,7 @@ and refinement is shown for the whole block instead (`RGAlgebra.DataReif`).
   between coupled states.
 * `CoupledRef.atom`, `CoupledRef.test`, `CoupledRef.iter` : programs against programs, step by
   step, with no specification between them.
+* `CoupledRef.assert` : an assertion the coupling guarantees is discharged, refining `nil`.
 
 Runs on the coupled state pair each concrete step with one abstract step of the same kind,
 program or environment, since the model's traces are not closed under stuttering or mumbling.
@@ -126,6 +127,17 @@ theorem CoupledRef.test {p : Set γ} {q : Set α} (h : ∀ x ∈ R, x.1 ∈ p �
   CoupledRef.of_le (by
     rw [pull_test, pull_test, test_seq]
     exact test_mono fun x hx => h x hx.1 hx.2)
+
+/-- An assertion that holds wherever the coupling does refines doing nothing: from coupled
+states it never fails. -/
+theorem CoupledRef.assert {p : Set γ} (h : ∀ x ∈ R, x.1 ∈ p) :
+    CoupledRef R (assert p : K γ) nil :=
+  CoupledRef.of_le (by
+    rw [pull_assert, (pull _ _).map_nil]
+    have hR : (τ R : K (γ × α)) = τ R ⨾ τ (Prod.fst ⁻¹' p) := by
+      rw [test_seq, inf_eq_left.mpr fun x hx => h x hx]
+    rw [hR, SeqAlgebra.seq_assoc, test_seq_assert, test_seq]
+    exact test_le_nil _)
 
 /-- A step refines one that, from coupled states, allows every coupled transition it makes,
 for program and environment steps alike. -/

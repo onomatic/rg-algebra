@@ -355,10 +355,28 @@ suits retrieve functions and ghost state, not relational couplings. It rests on 
   pulling back preserves `⨾`, steps and tests along any map of states, and a run staying in `R`
   lifts to `R` because a retraction onto `R` leaves it unchanged.
 
+**Environments and assertions.** A block's lens did two jobs: what is observed, and what the
+environment may change (`obsOnly`, the observable part alone). That suits an encapsulated data
+structure, whose hidden part is its own, but not code running inside a machine, where a device
+changes hidden state on its own and the caller promises to leave observed state alone: the NES
+experiment's palette upload checked both mismatches. `RGAlgebra.DataReifEnv` gives the block an
+environment relation of its own, `blockE v E init c`, with `block` the case `E = obsOnly v`.
+`ImplementsE` compares the two blocks under their environments. Its proof methods are a retrieve
+function (`ImplementsE.of_pull`) and a coupling (`ImplementsE.of_coupling`), whose new obligation
+`hE` matches each concrete environment step from coupled states with an abstract one keeping the
+coupling. `blockCE` and `ImplementsCE` do the same for programs returning values. A coupled
+refinement discharges an assertion the coupling guarantees (`CoupledRef.assert`). Taking
+assertions out of a block is still open: it needs `CoupledRef` connected to the block, or weak
+conjunction with an environment (`envOf E`) splitting over `⨾`, which holds in `Obs` but is not
+a law of the algebra, so that a precondition carried to an assertion in the middle of a program
+can discharge it there.
+
 **Limitations and what remains.**
 
 - Negative tests need the `Obs` model (a wrong implementation must fail there).
-- Still to do: connecting `CoupledRef` to `Implements` at the block (so a block whose body is
-  refined thread by thread implements the abstract block), relational couplings in `dr_vcgen`
+- Still to do: connecting `CoupledRef` to `Implements` and `ImplementsE` at the block (so a
+  block whose body is refined thread by thread implements the abstract block, and assertions
+  discharged by `CoupledRef.assert` leave the block), `Implements.of_rgt` with explicit
+  environments, relational couplings in `dr_vcgen`
   (they need witnesses, so `Implements.of_rgt` is used directly), and parity with a history ghost
   (phase 3).

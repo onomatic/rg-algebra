@@ -38,6 +38,7 @@ import RGAlgebra.StateMaps
 import RGAlgebra.Invariant
 import RGAlgebra.CoupledRef
 import RGAlgebra.DataReif
+import RGAlgebra.DataReifEnv
 import RGAlgebra.RGSpecAttr
 import RGAlgebra.Contracts
 import RGAlgebra.RGVCGen
