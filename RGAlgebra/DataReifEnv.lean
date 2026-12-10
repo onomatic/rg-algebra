@@ -1,4 +1,5 @@
 import RGAlgebra.DataReif
+import RGAlgebra.RelyClose
 
 /-!
 # Data refinement with an explicit environment
@@ -30,6 +31,9 @@ enough (`ImplementsE.of_push`, `ImplementsE.of_pull`).
 * `ImplementsE.env_mono` : a smaller concrete or larger abstract environment keeps it.
 * `ImplementsE.of_push`, `ImplementsE.of_pull` : for a retrieve function.
 * `ImplementsE.of_coupling` : a coupling kept by both programs and both environments.
+* `blockE_le_of_rely_conj`, `blockCE_le_of_rely_conj` : a refinement under the rely of the
+  block's environment holds inside the block (`rely_conj_envOf`).
+* `blockE_erase_assert` : an assertion the code before it establishes under that rely is erased.
 -/
 
 namespace RGAlgebra
@@ -74,6 +78,72 @@ theorem blockE_mono [Nonempty σ] (v : LawfulLens σ U) (E : Set (σ × σ)) (in
 theorem blockE_env_mono [Nonempty σ] (v : LawfulLens σ U) {E E' : Set (σ × σ)} (h : E ⊆ E')
     (init : Set σ) (c : K σ) : blockE v E init c ≤ blockE v E' init c :=
   push_mono _ _ (seq_mono_right _ (conj_mono le_rfl (envOf_mono h)))
+
+/-! ### Refinement under the environment's rely
+
+Inside a block the environment keeps to `E`, so relying on any `r ⊇ E` constrains nothing
+there (`rely_conj_envOf`): a refinement that holds once closed under the rely holds inside the
+block (`blockE_le_of_rely_conj`). Code under interference rarely satisfies a Hoare triple on
+its own, since the environment may act anywhere, but it may once closed under the rely
+(`RGAlgebra.RelyClose`); so an assertion that the code before it establishes there is erased
+from the block (`blockE_erase_assert`). -/
+
+omit [StateMaps K] in
+/-- An environment never aborts. -/
+theorem envOf_le_chaos (E : Set (σ × σ)) : (envOf K E : K σ) ≤ chaos := by
+  rw [envOf, chaos_eq_iter]
+  exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
+
+omit [StateMaps K] in
+/-- An environment within a rely clips the rely's abort: relying on what the environment keeps
+to constrains nothing. -/
+theorem rely_conj_envOf {r E : Set (σ × σ)} (h : E ⊆ r) :
+    (rely r : K σ) ⋒ envOf K E = envOf K E := by
+  have hc : (rgSpec Set.univ Set.univ : K σ) = chaos := by
+    change guar Set.univ = chaos
+    rw [guar_eq_iter, chaos_eq_iter]
+  have hn : (rely r : K σ) ⋒ envOf K E ≤ chaos :=
+    (rgSpec_conj_iter_le (Set.subset_univ _) fun _ hx => h hx.2).trans_eq hc
+  refine le_antisymm ?_ (le_rely_conj r _)
+  calc (rely r : K σ) ⋒ envOf K E = (rely r ⋒ envOf K E) ⋒ envOf K E := by
+        rw [conj_assoc, conj_idem]
+    _ ≤ chaos ⋒ envOf K E := conj_mono hn le_rfl
+    _ = envOf K E := chaos_conj _
+
+/-- A refinement under the rely of the block's environment holds inside the block. -/
+theorem blockE_le_of_rely_conj [Nonempty σ] (v : LawfulLens σ U) {r E : Set (σ × σ)}
+    (hE : E ⊆ r) (init : Set σ) {c d : K σ} (h : τ init ⨾ c ≤ rely r ⋒ (τ init ⨾ d)) :
+    blockE v E init c ≤ blockE v E init d := by
+  refine push_mono _ _ ?_
+  have hd := conj_bot_of_le_chaos (envOf_le_chaos (K := K) E)
+  have move (c : K σ) : (τ init ⨾ c) ⋒ envOf K E = τ init ⨾ (c ⋒ envOf K E) := by
+    rw [conj_comm, conj_test_seq hd, conj_comm]
+  rw [← move, ← move]
+  calc (τ init ⨾ c) ⋒ envOf K E ≤ (rely r ⋒ (τ init ⨾ d)) ⋒ envOf K E := conj_mono h le_rfl
+    _ = (τ init ⨾ d) ⋒ (rely r ⋒ envOf K E) := by rw [conj_comm (rely r), conj_assoc]
+    _ = (τ init ⨾ d) ⋒ envOf K E := by rw [rely_conj_envOf hE]
+
+/-- An assertion that the code before it establishes, under the rely of the block's
+environment, is erased from the block. -/
+theorem blockE_erase_assert [Nonempty σ] (v : LawfulLens σ U) {r E : Set (σ × σ)}
+    (hE : E ⊆ r) {init q : Set σ} {c d : K σ} (h : HTriple init (rely r ⋒ c) q) :
+    blockE v E init (c ⨾ (assert q ⨾ d)) ≤ blockE v E init (c ⨾ d) := by
+  refine blockE_le_of_rely_conj v hE init ?_
+  have hpost : (τ init : K σ) ⨾ (rely r ⋒ c) = τ init ⨾ (rely r ⋒ c) ⨾ τ q :=
+    le_antisymm (htriple_iff.mp h)
+      (by simpa only [seq_nil] using seq_mono_right (τ init ⨾ (rely r ⋒ c)) (test_le_nil q))
+  calc (τ init : K σ) ⨾ (c ⨾ (assert q ⨾ d))
+      ≤ τ init ⨾ ((rely r ⋒ c) ⨾ (assert q ⨾ d)) :=
+        seq_mono_right _ (seq_mono_left (le_rely_conj r c) _)
+    _ = (τ init ⨾ (rely r ⋒ c) ⨾ τ q) ⨾ (assert q ⨾ d) := by
+        rw [← hpost, SeqAlgebra.seq_assoc]
+    _ ≤ τ init ⨾ ((rely r ⋒ c) ⨾ (rely r ⋒ d)) := by
+        simp only [SeqAlgebra.seq_assoc]
+        rw [← SeqAlgebra.seq_assoc (τ q) (assert q), test_seq_assert]
+        refine seq_mono_right _ (seq_mono_right _ ?_)
+        exact (seq_mono_left (test_le_nil q) d).trans ((nil_seq d).le.trans (le_rely_conj r d))
+    _ ≤ τ init ⨾ (rely r ⋒ (c ⨾ d)) := seq_mono_right _ (rely_conj_seq_le r c d)
+    _ = rely r ⋒ (τ init ⨾ (c ⨾ d)) := (rely_conj_test_seq r init _).symm
 
 end Block
 
@@ -286,6 +356,14 @@ theorem blockC_eq_blockCE [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) (m
 theorem blockCE_env_mono [Nonempty σ] (v : LawfulLens σ U) {E E' : Set (σ × σ)} (h : E ⊆ E')
     (init : Set σ) (m : Comp (K σ) β) : blockCE v E init m ≤ blockCE v E' init m :=
   Comp.spec_mono fun b => blockE_env_mono v h init (m.ret b)
+
+/-- A refinement under the rely of the block's environment, result by result, holds inside the
+block. -/
+theorem blockCE_le_of_rely_conj [Nonempty σ] (v : LawfulLens σ U) {r E : Set (σ × σ)}
+    (hE : E ⊆ r) (init : Set σ) {m m' : Comp (K σ) β}
+    (h : ∀ b, τ init ⨾ m.ret b ≤ rely r ⋒ (τ init ⨾ m'.ret b)) :
+    blockCE v E init m ≤ blockCE v E init m' :=
+  Comp.spec_mono fun b => blockE_le_of_rely_conj v hE init (h b)
 
 variable [Nonempty γ] [Nonempty α]
 

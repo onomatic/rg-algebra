@@ -333,6 +333,32 @@ theorem FTriple.while_partial (f : Unit → γ → Comp C (ForInStep γ)) {I Q :
   RGPTriple.while_ f (fun b => STriple.conseq subset_rfl (fun s => by cases s <;> exact le_rfl)
     (hstep b)) b
 
+/-- A total specification from where `S` holds meets one whose rely and guarantee agree with its
+own on steps from `S`, when its rely and guarantee keep `S`: as for partial ones
+(`test_seq_rgSpec_le`), the rely and guarantee making up one specification
+(`rely_conj_guar_eq`). -/
+theorem _root_.RGAlgebra.test_seq_rgt_le_restrict [InfiniteSync C α] {S : Set α}
+    {r g r' g' q : Set (α × α)} (hS : Stable S (r' ∪ g')) (hr : ∀ x ∈ r, x.1 ∈ S → x ∈ r')
+    (hg : ∀ x ∈ g', x.1 ∈ S → x ∈ g) : (τ S : C) ⨾ rgt r' g' q ≤ rgt r g q := by
+  rw [rgt_eq, rgt_eq, rely_conj_guar_eq, rely_conj_guar_eq]
+  exact (test_seq_conj_le _ _ _).trans (conj_mono (test_seq_rgSpec_le hS hr hg)
+    ((seq_mono_left (test_le_nil _) _).trans (nil_seq _).le))
+
+/-- A total triple run inside `S`, which its rely and guarantee keep, holds under any rely and
+guarantee agreeing with its own on steps from `S` (`RGPTriple.restrict`, totally). -/
+theorem RGTriple.restrict [InfiniteSync C α] [Nonempty β] {S : Set α} {r g r' g' : Set (α × α)}
+    {m : Comp C β} {q : β → Set α} (hp : p ⊆ S) (hS : Stable S (r' ∪ g'))
+    (hr : ∀ x ∈ r, x.1 ∈ S → x ∈ r') (hg : ∀ x ∈ g', x.1 ∈ S → x ∈ g)
+    (h : RGTriple r' g' p m q) : RGTriple r g p m q := by
+  have hpS : (τ p : C) = τ S ⨾ τ p := by
+    rw [test_seq]
+    exact congrArg _ (inf_eq_right.mpr hp).symm
+  unfold RGTriple at h ⊢
+  rw [hpS, ← seqL_seqL]
+  refine (seqL_mono_right _ h).trans ?_
+  rw [seqL_spec]
+  exact spec_mono fun _ => test_seq_rgt_le_restrict hS hr hg
+
 end Comp
 
 end RGAlgebra

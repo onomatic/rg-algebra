@@ -365,11 +365,16 @@ environment relation of its own, `blockE v E init c`, with `block` the case `E =
 function (`ImplementsE.of_pull`) and a coupling (`ImplementsE.of_coupling`), whose new obligation
 `hE` matches each concrete environment step from coupled states with an abstract one keeping the
 coupling. `blockCE` and `ImplementsCE` do the same for programs returning values. A coupled
-refinement discharges an assertion the coupling guarantees (`CoupledRef.assert`). Taking
-assertions out of a block is still open: it needs `CoupledRef` connected to the block, or weak
-conjunction with an environment (`envOf E`) splitting over `⨾`, which holds in `Obs` but is not
-a law of the algebra, so that a precondition carried to an assertion in the middle of a program
-can discharge it there.
+refinement discharges an assertion the coupling guarantees (`CoupledRef.assert`).
+
+Assertions leave a block by the rely of its environment, following the NES experiment's
+discharge of its palette domains. Inside the block the environment keeps to `E`, so relying on
+any `r ⊇ E` constrains nothing there (`rely_conj_envOf`), and a refinement that holds once
+closed under that rely holds in the block (`blockE_le_of_rely_conj`, `blockCE_le_of_rely_conj`).
+Code padded with the environment's steps rarely satisfies a Hoare triple, but closed under the
+rely it keeps its instruction's triple between guards the rely keeps
+(`rely_conj_rawPadded_htriple`); so an assertion the code before it establishes there is erased
+(`blockE_erase_assert`). Weak conjunction with the environment need not split over `⨾`.
 
 **Limitations and what remains.**
 

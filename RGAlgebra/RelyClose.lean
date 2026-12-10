@@ -30,7 +30,9 @@ Two ways to show equality under the rely: refinements both ways up to the closur
 An instruction run with environment steps around it, `idle ⨾ c ⨾ idle` (`rawPadded`), is
 within the instruction with rely-closed idling around it (`relyPadded`), which is within the
 closure of the raw one (`relyPadded_collect`), so the two are equal under the rely
-(`rely_conj_relyPadded`); and stable guards survive the padding (`relyIdle_invariant`).
+(`rely_conj_relyPadded`); and stable guards survive the padding (`relyIdle_invariant`), so a
+padded instruction closed under the rely keeps the instruction's Hoare triple between guards the
+rely keeps (`rely_conj_rawPadded_htriple`).
 -/
 
 namespace RGAlgebra
@@ -168,6 +170,13 @@ environment's steps. -/
 theorem rely_conj_relyPadded (r : Set (α × α)) (c : C) :
     rely r ⋒ relyPadded r c = rely r ⋒ rawPadded c :=
   rely_conj_eq_of_le (relyPadded_collect r c) ((rawPadded_le r c).trans (le_rely_conj r _))
+
+/-- An instruction padded with the environment's steps, closed under the rely, takes a guard the
+rely keeps to one it keeps, as the instruction does. -/
+theorem rely_conj_rawPadded_htriple [InfiniteSync C α] {p q : Set α} (hp : Stable p r)
+    (hq : Stable q r) (h : HTriple p c q) : HTriple p (rely r ⋒ rawPadded c) q := by
+  rw [← rely_conj_relyPadded]
+  exact HTriple.conj_right (((relyIdle_invariant r p hp).seq h).seq (relyIdle_invariant r q hq))
 
 /-! ### Programs -/
 

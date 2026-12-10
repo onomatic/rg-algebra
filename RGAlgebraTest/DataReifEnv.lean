@@ -13,6 +13,11 @@ Writing `out` concretely implements writing it abstractly, by the retrieve funct
 An assertion the coupling guarantees is discharged in a coupled refinement
 (`CoupledRef.assert`): checking that the device register is in range, where the coupling says
 it is, refines doing nothing.
+
+An assertion the code before it establishes is erased from the block (`blockE_erase_assert`):
+after writing `5` to `out`, padded with the device's steps, `out` is `5`, since the device never
+touches it. The write's triple holds once closed under the device's rely
+(`rely_conj_rawPadded_htriple`), which inside the block constrains nothing.
 -/
 
 open RGAlgebra SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps StateMaps Optics
@@ -59,5 +64,16 @@ example [SubsetMaps K] :
     CoupledRef {x : (ℕ × ℕ) × ℕ | x.1.2 < 256 ∧ x.2 = x.1.1}
       (assert {s : ℕ × ℕ | s.2 < 256} : K (ℕ × ℕ)) nil :=
   CoupledRef.assert fun _ hx => hx.1
+
+/-- Writing `5` to `out`. -/
+def write5 : Set ((ℕ × ℕ) × (ℕ × ℕ)) := {x | x.2 = (5, x.1.2)}
+
+/-- The assertion that `out` is `5`, after the write, is erased. -/
+example [∀ σ, InfiniteSync (K σ) σ] (d : K (ℕ × ℕ)) :
+    blockE outL device Set.univ (rawPadded (π write5) ⨾ (assert {s | s.1 = 5} ⨾ d)) ≤
+      blockE outL device Set.univ (rawPadded (π write5) ⨾ d) :=
+  blockE_erase_assert outL subset_rfl (rely_conj_rawPadded_htriple (fun _ _ _ => trivial)
+    (fun _ hx hs => (show _ = _ from hx).trans hs)
+    (htriple_step fun x (hx : x.2 = _) _ => by rw [Set.mem_ofPred_eq, hx]))
 
 end DataReifEnvExample
