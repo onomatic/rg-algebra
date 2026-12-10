@@ -95,7 +95,11 @@ Each step first weakens the precondition to a fresh one, so that a rule always m
 inclusion between them is closed when trivial or left as a verification condition. Side
 conditions (a step is guaranteed, a leaf's rely and guarantee fit the context) are likewise
 closed when trivial (`s ⊆ s`, `s ⊆ univ`), or by `rg_side`, which libraries extend, and
-otherwise left. A program the tactic does not recognise is an error, naming it; `rg_wp`
+otherwise left. A step that cannot be shown to keep to the guarantee from every state is asked
+to keep to it only from the states it can be taken in, those the precondition allows after rely
+steps (Jones's rule, `RGFamily.le_wp_pstep_guarded`): the condition joins the precondition, and
+so the verification condition, and no `guar` goal is left for it. A guarantee may then depend
+on the state, as a lock's does: a thread writes the data only while it holds the lock. A program the tactic does not recognise is an error, naming it; `rg_wp`
 reduces a goal `pre ≤ Comp.wp prog post` as far as it can and leaves the rest. The verification
 conditions are simplified: residuals through compositions and the identity are split and
 unfolded, conditional sets split, and trivial conditions closed. Variants are tried by
@@ -196,6 +200,18 @@ attribute [rg_unfold] StateT.run_bind StateT.run_pure StateT.run_get StateT.run_
   ReaderT.run_read ReaderT.run_monadLift ReaderT.run_map OptionT.run_bind OptionT.run_pure
   OptionT.run_lift OptionT.run_throw OptionT.run_failure OptionT.run_map monadLift_self
   map_eq_pure_bind
+
+/-- Close a side condition of `rg_vcgen`: a rely to admit or a guarantee to keep. Fails here;
+libraries extend it with `macro_rules` (the ownership layer, `SepRG.LensRG`, with `rg_guar`),
+and `rg_vcgen` tries it on every such condition. -/
+syntax "rg_side" : tactic
+
+macro_rules
+  | `(tactic| rg_side) => `(tactic| fail "rg_side: no rule closes this side condition")
+
+/-- A reflexive guarantee allows every stuttering step. -/
+macro_rules
+  | `(tactic| rg_side) => `(tactic| exact RGAlgebra.diagonal_subset _)
 
 /-- Membership in a conditional set: a case for each branch. -/
 theorem mem_ite_iff {σ : Type _} {p : Prop} [Decidable p] {s t : Set σ} {x : σ} :
@@ -646,6 +662,27 @@ partial def ruleCore (ctx : Ctx) (g : MVarId) (prog : Expr) : TacticM (List MVar
       let t ← g.getTag
       g.setTag (if t.getString!.startsWith "hr" then `rely else `guar)
     return gs
+  -- A step: kept to the guarantee from every state if that is shown here, otherwise from the
+  -- states the precondition allows, the condition joining the precondition (Jones's rule).
+  let step (rule guarded : Name) : TacticM (List MVarId) := do
+    let saved ← saveState
+    let some gs ← tryApply g rule | return [g]
+    let gs ← sides gs
+    let goals ← getGoals
+    let mut left := []
+    for h in gs do
+      setGoals [h]
+      evalTactic (← `(tactic| try rg_side))
+      left := left ++ (← getGoals)
+    setGoals goals
+    if left.isEmpty then return []
+    let unconditional ← saveState
+    saved.restore
+    match ← tryApply g guarded with
+    | some gs => sides gs
+    | none =>
+      unconditional.restore
+      return left
   -- A command that is a padded step or idling is that primitive.
   let head ← match head, prog.getAppArgs.back? with
     | some ``Comp.cmd, some c =>
@@ -773,22 +810,13 @@ partial def ruleCore (ctx : Ctx) (g : MVarId) (prog : Expr) : TacticM (List MVar
       return [h]
     | some gs => return gs
     | none => return [g]
-  | some ``Comp.pstep =>
-    match ← tryApply g ``RGFamily.le_wp_pstep with
-    | some gs => sides gs
-    | none => return [g]
+  | some ``Comp.pstep => step ``RGFamily.le_wp_pstep ``RGFamily.le_wp_pstep_guarded
   | some ``Comp.idle =>
     match ← tryApply g ``RGFamily.le_wp_idle with
     | some gs => sides gs
     | none => return [g]
-  | some ``Comp.atomic =>
-    match ← tryApply g ``RGFamily.le_wp_atomic with
-    | some gs => sides gs
-    | none => return [g]
-  | some ``Comp.atomicRel =>
-    match ← tryApply g ``RGFamily.le_wp_atomicRel with
-    | some gs => sides gs
-    | none => return [g]
+  | some ``Comp.atomic => step ``RGFamily.le_wp_atomic ``RGFamily.le_wp_atomic_guarded
+  | some ``Comp.atomicRel => step ``RGFamily.le_wp_atomicRel ``RGFamily.le_wp_atomicRel_guarded
   | some ``Comp.atomicRelAssert =>
     match ← tryApply g ``RGFamily.le_wp_atomicRelAssert with
     | some gs => sides gs
@@ -1099,14 +1127,6 @@ macro "rg_variant" : tactic => `(tactic| (
         | (simp only [measure, InvImage, Nat.lt_wfRel, WellFoundedRelation.rel] at hv; omega)
         | simp_all)
     | dsimp only)))
-
-/-- Close a side condition of `rg_vcgen`: a rely to admit or a guarantee to keep. Fails here;
-libraries extend it with `macro_rules` (the ownership layer, `SepRG.LensRG`, with `rg_guar`),
-and `rg_vcgen` tries it on every such condition. -/
-syntax "rg_side" : tactic
-
-macro_rules
-  | `(tactic| rg_side) => `(tactic| fail "rg_side: no rule closes this side condition")
 
 /-- Close a condition `rg_vcgen` leaves about relations: unfold membership of compositions, unions,
 the diagonal, inclusions and pairs, with the given definitions (the user's relies and

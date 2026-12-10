@@ -2,6 +2,7 @@ import RGAlgebraTest.VCGen
 import RGAlgebraTest.Interp
 import RGAlgebraTest.DeepEmbedding
 import RGAlgebraTest.Polling
+import RGAlgebraTest.Lock
 import RGAlgebraTest.Contracts
 import RGAlgebraTest.DataRefMaps
 import RGAlgebraTest.DataReifCounter

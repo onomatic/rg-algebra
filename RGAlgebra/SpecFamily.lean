@@ -340,6 +340,89 @@ theorem le_wp_atomicRelAssert {γ : Type} [Nonempty γ] [SetRel.IsRefl r] [SetRe
   obtain ⟨m, ⟨k, hk, hkm⟩, hmz⟩ := hz
   exact hpre.2 a z ⟨m, ⟨k, SetRel.trans (R := r) hy hk, hkm⟩, hmz⟩
 
+/-! ### Guarantees from where a step is taken
+
+The rules above ask a step to keep to the guarantee from every state. Jones's rule asks it only
+from the states where the step can be taken: those the precondition allows, after rely steps.
+These rules put that condition into the precondition, so a step that keeps to the guarantee
+only while, say, a lock is held is accepted where the precondition says the lock is held.
+`rg_vcgen` uses them when it cannot show a step keeps to the guarantee from every state. -/
+
+/-- A padded step after a member keeps to the guarantee if it does from the states the member
+ends in, after rely steps: before the step, the state is one of those. -/
+theorem seq_pstep_le_guarded [SetRel.IsRefl r] [SetRel.IsTrans r] {pre w : Set (α × α)}
+    {s : Bool} (hd : Set.diagonal α ⊆ g)
+    (hw : ∀ x ∈ pre, ∀ y z, (x.2, y) ∈ r → (y, z) ∈ w → (y, z) ∈ g) :
+    F.spec false r g pre ⨾ RGAlgebra.pstep w ≤
+      F.spec s r g (pre ○ (relRTC (r ∪ g) ∩ (r ○ w ○ r))) := by
+  set P : Set α := {y | ∃ x ∈ pre, (x.2, y) ∈ r}
+  have h₁ : F.spec false r g pre ⨾ RGAlgebra.idle ≤ F.spec false r g (pre ○ r) :=
+    (seq_mono_right _ (F.idle_le hd)).trans F.seq_left
+  have h₂ : F.spec false r g (pre ○ r) ⨾ τ P = F.spec false r g (pre ○ r) :=
+    F.seq_test fun x ⟨y, hy, hyz⟩ => ⟨(x.1, y), hy, hyz⟩
+  have hg : Set.diagonal α ∪ {x | x ∈ w ∧ x.1 ∈ P} ⊆ g :=
+    Set.union_subset hd fun x ⟨hx, y, hy, hyx⟩ => hw y hy x.1 x.2 hyx hx
+  have h₃ : (π {x | x ∈ w ∧ x.1 ∈ P} : C) ⨾ RGAlgebra.idle ≤
+      F.spec s r g (relRTC (r ∪ g) ∩ (r ○ {x | x ∈ w ∧ x.1 ∈ P} ○ r)) := by
+    refine le_trans ?_ (F.pstep_le_traded hg)
+    calc (π {x | x ∈ w ∧ x.1 ∈ P} : C) ⨾ RGAlgebra.idle
+        = nil ⨾ (π {x | x ∈ w ∧ x.1 ∈ P} ⨾ RGAlgebra.idle) := (nil_seq _).symm
+      _ ≤ RGAlgebra.idle ⨾ (π {x | x ∈ w ∧ x.1 ∈ P} ⨾ RGAlgebra.idle) :=
+          seq_mono_left nil_le_idle _
+      _ = RGAlgebra.pstep {x | x ∈ w ∧ x.1 ∈ P} := by rw [RGAlgebra.pstep, SeqAlgebra.seq_assoc]
+  calc F.spec false r g pre ⨾ RGAlgebra.pstep w
+      = (F.spec false r g pre ⨾ RGAlgebra.idle) ⨾ (π w ⨾ RGAlgebra.idle) := by
+        rw [RGAlgebra.pstep]
+        simp only [SeqAlgebra.seq_assoc]
+    _ ≤ F.spec false r g (pre ○ r) ⨾ (π w ⨾ RGAlgebra.idle) := seq_mono_left h₁ _
+    _ = F.spec false r g (pre ○ r) ⨾ (π {x | x ∈ w ∧ x.1 ∈ P} ⨾ RGAlgebra.idle) := by
+        conv_lhs => rw [← h₂]
+        rw [SeqAlgebra.seq_assoc, ← SeqAlgebra.seq_assoc (τ P), Steps.test_step]
+    _ ≤ F.spec false r g (pre ○ r) ⨾
+        F.spec s r g (relRTC (r ∪ g) ∩ (r ○ {x | x ∈ w ∧ x.1 ∈ P} ○ r)) := seq_mono_right _ h₃
+    _ ≤ F.spec s r g (pre ○ (relRTC (r ∪ g) ∩ (r ○ w ○ r))) := F.seq_right.trans (F.mono id ?_)
+  rintro ⟨x, z⟩ ⟨y, ⟨y₀, hpre, hy⟩, hz, m, ⟨k, hk, hkm, -⟩, hmz⟩
+  exact ⟨y₀, hpre, SetRel.trans (R := relRTC (r ∪ g)) (subset_relRTC _ (Or.inl hy)) hz,
+    m, ⟨k, SetRel.trans (R := r) hy hk, hkm⟩, hmz⟩
+
+/-- A padded step, keeping to the guarantee from where it is taken: residual through rely steps,
+the step, and rely steps, and the step guaranteed from every state reached by rely steps. -/
+theorem le_wp_pstep_guarded [SetRel.IsRefl r] [SetRel.IsTrans r] {w : Set (α × α)} {s : Bool}
+    (hd : Set.diagonal α ⊆ g) (q : Unit → Set (α × α)) :
+    F.spec false r g {x | x ∈ relResid (q ()) (r ○ w ○ r) ∧
+        ∀ y z, (x.2, y) ∈ r → (y, z) ∈ w → (y, z) ∈ g} ≤
+      Comp.wp (Comp.pstep (C := C) w) fun u => F.spec s r g (q u) :=
+  Comp.le_wp_cmd <| by
+    refine (F.seq_pstep_le_guarded hd fun _ hx => ?_).trans (F.mono id fun _ ⟨_, hy, _, hyz⟩ => ?_)
+    · exact hx.2
+    · exact hy.1 _ hyz
+
+/-- A relational atomic step, keeping to the guarantee from where it is taken. -/
+theorem le_wp_atomicRel_guarded {γ : Type} [Nonempty γ] [SetRel.IsRefl r] [SetRel.IsTrans r]
+    {t : γ → Set (α × α)} {s : Bool} (hd : Set.diagonal α ⊆ g) (q : γ → Set (α × α)) :
+    F.spec false r g {x | ∀ a, x ∈ relResid (q a) (relRTC (r ∪ g) ∩ (r ○ t a ○ r)) ∧
+        ∀ y z, (x.2, y) ∈ r → (y, z) ∈ t a → (y, z) ∈ g} ≤
+      Comp.wp (Comp.atomicRel (C := C) t) fun a => F.spec s r g (q a) := by
+  unfold Comp.atomicRel
+  refine Comp.le_wp_spec fun a =>
+    (F.seq_pstep_le_guarded hd fun _ hx => ?_).trans (F.mono id fun _ ⟨_, hy, hyz⟩ => ?_)
+  · exact (hx a).2
+  · exact (hy a).1 _ hyz
+
+/-- An atomic step, keeping to the guarantee from where it is taken. -/
+theorem le_wp_atomic_guarded {γ : Type} [Nonempty γ] [SetRel.IsRefl r] [SetRel.IsTrans r]
+    {f : α → γ × α} {s : Bool} (hd : Set.diagonal α ⊆ g) (q : γ → Set (α × α)) :
+    F.spec false r g {x | (∀ a, x ∈ relResid (q a)
+        (relRTC (r ∪ g) ∩ (r ○ {y : α × α | f y.1 = (a, y.2)} ○ r))) ∧
+        ∀ y, (x.2, y) ∈ r → (y, (f y).2) ∈ g} ≤
+      Comp.wp (Comp.atomic (C := C) f) fun a => F.spec s r g (q a) := by
+  unfold Comp.atomic
+  refine Comp.le_wp_spec fun a =>
+    (F.seq_pstep_le_guarded hd fun x hx y z hy hz => ?_).trans (F.mono id fun _ ⟨_, hy, hyz⟩ => ?_)
+  · have hz : f y = (a, z) := hz
+    simpa [hz] using hx.2 y hy
+  · exact hy.1 a _ hyz
+
 /-- A specification leaf `rgt r' g'` asserting `p` first: the context must end in `p`. -/
 theorem le_wp_assert_spec_rgt_rg [Nonempty β] {p : Set α} {r' g' : Set (α × α)}
     {t q : β → Set (α × α)} {s : Bool} (hr : r ⊆ r') (hg : g' ⊆ g) :

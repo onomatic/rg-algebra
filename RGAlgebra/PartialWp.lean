@@ -16,6 +16,12 @@ specification of the rest is assumed, which is sound for the runs that exit, by 
 iterations, and the runs that never exit are within the rely and guarantee since every iteration
 steps (`Comp.loop_le_of_steps`). As a rule for `rg_vcgen`, it reduces each iteration with the
 flag asked for where it continues.
+
+Partial triples compose in parallel, each thread relying on the other's guarantee
+(`Comp.RGPTriple.par`). And a partial triple whose runs stay inside a set of states `S`, which
+its rely and guarantee keep, needs its rely and guarantee only on steps from `S`
+(`Comp.RGPTriple.restrict`, from `test_seq_rgSpec_le`): a critical section proved with no
+interference holds under a lock protocol in which nothing changes while the lock is held.
 -/
 
 namespace RGAlgebra
@@ -266,6 +272,67 @@ def rgpFamily : RGFamily C α where
     · exact rgps_seq_test_eq h
   par_le := rgpFlag_par_le _ _ _ _ _ _ _
 
+/-! ### Restricting to where a specification runs -/
+
+/-- A specification from where `S` holds meets one whose rely and guarantee agree with its own on
+steps from `S`, when its rely and guarantee keep `S`: its runs stay in `S` until the environment
+leaves its rely, from a state of `S`, so leaving the other's, and then both allow anything. -/
+theorem test_seq_rgSpec_le {S : Set α} {r g r' g' : Set (α × α)} (hS : Stable S (r' ∪ g'))
+    (hr : ∀ x ∈ r, x.1 ∈ S → x ∈ r') (hg : ∀ x ∈ g', x.1 ∈ S → x ∈ g) :
+    (τ S : C) ⨾ rgSpec r' g' ≤ rgSpec r g := by
+  have hu : (τ S : C) ⨾ rgSpec r' g' = τ S ⊔ (τ S ⨾ (π g' ⨾ rgSpec r' g') ⊔
+      τ S ⨾ (ε r' ⨾ rgSpec r' g')) ⊔ τ S ⨾ ((ε r'ᶜ ⨾ ⊤) ⨾ rgSpec r' g') := by
+    conv_lhs => rw [rgSpec_eq_iter_abort, iter_unfold, ← rgSpec_eq_iter_abort]
+    rw [atom, seq_sup_right, seq_nil, seq_sup_left, seq_sup_left, seq_sup_right, seq_sup_right]
+    simp only [sup_assoc]
+  rw [rgSpec_eq_iter_abort r g, ← seq_nil (iter _)]
+  refine iter_induct ((le_of_eq hu).trans ?_)
+  set X := (τ S : C) ⨾ rgSpec r' g'
+  -- A step guaranteed from `S` lands in `S`.
+  have hπ : (τ S : C) ⨾ (π g' ⨾ rgSpec r' g') ≤ π g ⨾ X := by
+    rw [← SeqAlgebra.seq_assoc, Steps.test_step,
+      ← step_test_of (q := S) fun x (hx : x ∈ g' ∧ x.1 ∈ S) => hS x (Or.inr hx.1) hx.2,
+      SeqAlgebra.seq_assoc]
+    exact seq_mono_left (step_mono (r := {x | x ∈ g' ∧ x.1 ∈ S}) fun x hx => hg x hx.1 hx.2) _
+  -- An environment step from `S`: within both relies it lands in `S`; outside `r` it aborts.
+  set A : Set (α × α) := {x | (x ∈ r ∧ x ∈ r') ∧ x.1 ∈ S}
+  have hA : (ε A : C) ⨾ τ S = ε A := by
+    have h := SyncSteps.env_test (C := C) A S
+    have hAS : {x | x ∈ A ∧ x.2 ∈ S} = A :=
+      Set.ext fun x => ⟨fun h => h.1, fun h => ⟨h, hS x (Or.inl h.1.2) h.2⟩⟩
+    rwa [hAS] at h
+  have hε : (τ S : C) ⨾ (ε r' ⨾ rgSpec r' g') ≤ ε r ⨾ X ⊔ ε rᶜ ⨾ ⊤ := by
+    rw [← SeqAlgebra.seq_assoc, SyncSteps.test_env]
+    have hsplit : {x | x ∈ r' ∧ x.1 ∈ S} ⊆ A ∪ rᶜ := fun x hx => by
+      by_cases h : x ∈ r
+      · exact Or.inl ⟨⟨h, hx.1⟩, hx.2⟩
+      · exact Or.inr h
+    refine (seq_mono_left (env_mono hsplit) _).trans ?_
+    rw [env_union, seq_sup_left]
+    refine sup_le_sup ?_ (seq_mono_right _ le_top)
+    rw [← hA, SeqAlgebra.seq_assoc]
+    exact seq_mono_left (env_mono (r := A) fun x hx => hx.1.1) _
+  -- Leaving `r'` from `S` leaves `r`.
+  have hab : (τ S : C) ⨾ ((ε r'ᶜ ⨾ ⊤) ⨾ rgSpec r' g') ≤ ε rᶜ ⨾ ⊤ := by
+    rw [SeqAlgebra.seq_assoc (ε r'ᶜ), AbortSeq.top_seq, ← SeqAlgebra.seq_assoc, SyncSteps.test_env]
+    exact seq_mono_left
+      (env_mono (r := {x | x ∈ r'ᶜ ∧ x.1 ∈ S}) (s := rᶜ) fun x hx h => hx.1 (hr x h hx.2)) _
+  have htop : (ε rᶜ ⨾ ⊤ : C) ⨾ X = ε rᶜ ⨾ ⊤ := by rw [SeqAlgebra.seq_assoc, AbortSeq.top_seq]
+  rw [atom, seq_sup_left, seq_sup_left, htop]
+  refine sup_le (sup_le (le_sup_of_le_left (test_le_nil _)) (sup_le ?_ ?_)) ?_
+  · exact le_sup_of_le_right (le_sup_of_le_left (le_sup_of_le_left hπ))
+  · refine hε.trans (sup_le ?_ ?_)
+    · exact le_sup_of_le_right (le_sup_of_le_left (le_sup_of_le_right le_rfl))
+    · exact le_sup_of_le_right le_sup_right
+  · exact le_sup_of_le_right (hab.trans le_sup_right)
+
+/-- The same for a partial specification. -/
+theorem test_seq_rgp_le_restrict {S : Set α} {r g r' g' q : Set (α × α)}
+    (hS : Stable S (r' ∪ g')) (hr : ∀ x ∈ r, x.1 ∈ S → x ∈ r') (hg : ∀ x ∈ g', x.1 ∈ S → x ∈ g) :
+    (τ S : C) ⨾ rgp r' g' q ≤ rgp r g q :=
+  (test_seq_conj_le _ _ _).trans (conj_mono (test_seq_rgSpec_le hS hr hg)
+    ((seq_mono_left (test_le_nil _) _).trans (nil_seq _).le))
+
 namespace Comp
 
 variable {β γ : Type}
@@ -302,6 +369,42 @@ theorem loop_le_of_steps (f : β → Comp C (β ⊕ γ)) {S : β → Comp C γ}
       exact (le_def.mp (hstep b)).1.trans (iSup_le fun s => seq_mono_left (hP s) _)) b
   rw [hu] at h
   exact (h.trans (iter_rgStep_seq_le le_rfl)).trans (hS' b)
+
+/-- A triple is a refinement: the program meets, result by result, the specification once its
+precondition is asserted. -/
+theorem sTriple_iff_le_assert {p : Set α} {m : Comp C β} {Q : β → C} :
+    STriple p m Q ↔ m ≤ seqL (assert p) (spec Q) := by
+  rw [STriple, le_def, le_def]
+  exact ⟨fun ⟨hd, hr⟩ => ⟨le_assert_seq_iff.mpr hd, fun b => le_assert_seq_iff.mpr (hr b)⟩,
+    fun ⟨hd, hr⟩ => ⟨le_assert_seq_iff.mp hd, fun b => le_assert_seq_iff.mp (hr b)⟩⟩
+
+/-- Partial triples in parallel: each thread relying on the environment and the other's
+guarantee, from both preconditions; if both end, both postconditions hold. -/
+theorem RGPTriple.par {β₁ β₂ : Type} [Nonempty β₁] [Nonempty β₂] {m₁ : Comp C β₁}
+    {m₂ : Comp C β₂} {r r₁ r₂ g g₁ g₂ : Set (α × α)} {p₁ p₂ : Set α} {q₁ : β₁ → Set α}
+    {q₂ : β₂ → Set α} (h₁ : RGPTriple r₁ g₁ p₁ m₁ q₁) (h₂ : RGPTriple r₂ g₂ p₂ m₂ q₂)
+    (hr₁ : r ∪ g₂ ⊆ r₁) (hr₂ : r ∪ g₁ ⊆ r₂) (hg : g₁ ∪ g₂ ⊆ g) :
+    RGPTriple r g (p₁ ∩ p₂) (Comp.par m₁ m₂) fun b => q₁ b.1 ∩ q₂ b.2 := by
+  rw [RGPTriple, sTriple_iff_le_assert, seqL_spec] at h₁ h₂ ⊢
+  refine par_le_spec h₁ h₂ fun b₁ b₂ => (assert_par subset_rfl _ _).trans (seq_mono_right _ ?_)
+  exact ((RGAlgebra.par_mono (rgp_mono_rg hr₁ subset_rfl) (rgp_mono_rg hr₂ subset_rfl)).trans
+    (rgp_par_rgp_le _ _ _ _ _)).trans ((rgp_mono_rg subset_rfl hg).trans (rgp_mono fun _ h => h))
+
+/-- A partial triple run inside `S`, which its rely and guarantee keep, holds under any rely and
+guarantee agreeing with its own on steps from `S`. A critical section proved with no
+interference, say, holds under a lock protocol in which, while the lock is held, the environment
+does nothing. -/
+theorem RGPTriple.restrict [Nonempty β] {S p : Set α} {r g r' g' : Set (α × α)} {m : Comp C β}
+    {q : β → Set α} (hp : p ⊆ S) (hS : Stable S (r' ∪ g')) (hr : ∀ x ∈ r, x.1 ∈ S → x ∈ r')
+    (hg : ∀ x ∈ g', x.1 ∈ S → x ∈ g) (h : RGPTriple r' g' p m q) : RGPTriple r g p m q := by
+  have hpS : (τ p : C) = τ S ⨾ τ p := by
+    rw [test_seq]
+    exact congrArg _ (inf_eq_right.mpr hp).symm
+  unfold RGPTriple STriple at h ⊢
+  rw [hpS, ← seqL_seqL]
+  refine (seqL_mono_right _ h).trans ?_
+  rw [seqL_spec]
+  exact spec_mono fun _ => test_seq_rgp_le_restrict hS hr hg
 
 end Comp
 
