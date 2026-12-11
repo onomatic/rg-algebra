@@ -22,3 +22,7 @@ import Obs.StateMaps
 import Obs.Into
 import Obs.PullPar
 import Obs.Subset
+import Obs.Feasible
+import Obs.Spatial
+import Obs.ConjCut
+import Obs.ParSpan

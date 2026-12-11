@@ -11,6 +11,9 @@ import RGAlgebraTest.DataReifVCGen
 import RGAlgebraTest.CoupledRef
 import RGAlgebraTest.StdWP
 import RGAlgebraTest.GrwIn
+import RGAlgebraTest.Feasible
+import RGAlgebraTest.Noninterference
+import RGAlgebraTest.ParSpan
 
 /-!
 # What the library rests on

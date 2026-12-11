@@ -23,6 +23,9 @@ import RGAlgebra.LibShapes
 import RGAlgebra.IterSync
 import RGAlgebra.Assert
 import RGAlgebra.Termination
+import RGAlgebra.Feasible
+import RGAlgebra.Spatial
+import RGAlgebra.ParSpan
 import RGAlgebra.RelSpec
 import RGAlgebra.Trading
 import RGAlgebra.IntroPar
