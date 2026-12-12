@@ -2,22 +2,15 @@ import RGAlgebra.CompLoop
 import RGAlgebra.CompSpec
 
 /-!
-# Lean's own loops over programs
+# Rules for Lean's own loops over programs
 
-`while` and `repeat` elaborate to `forIn` over `Lean.Loop`, which is `repeatM`: a `partial`
-definition whose result is only pinned to *some* fixed point of the loop's unfolding, and only
-when one exists. Its public unfolding (`Lean.Loop.forIn_eq_of_monadTail`) needs the monad to be
-ordered, with bind monotone in the continuation (`Lean.Order.MonadTail`).
+`while` and `repeat` elaborate to `forIn` over `Lean.Loop`. Over programs this is `Comp.loop`
+(`Comp.instForInLoop`), the greatest solution of the loop's unfolding (`Comp.forIn_loop_unfold`),
+including the runs that iterate forever.
 
-Programs are: refinement is a complete lattice. We order them by *reverse* refinement, so that
-the least fixed point of that order, which `partial_fixpoint` takes, is the greatest under
-refinement: the one including the runs that iterate forever, as `Comp.loop` does. Unguarded
-recursion is then abort, not magic.
-
-Which fixed point `repeatM` picks does not matter with a variant: every fixed point meets a
-specification that one iteration steps to, by well-founded induction
-(`Comp.loopForIn_le_spec`). At a continuation that does not decrease the variant, the iteration
-only diverges, so what follows it does not matter (`Comp.bind_le_bind_of_ret`).
+With a variant, a loop meets a specification that one iteration steps to, by well-founded
+induction (`Comp.loopForIn_le_spec`). At a continuation that does not decrease the variant, the
+iteration only diverges, so what follows it does not matter (`Comp.bind_le_bind_of_ret`).
 -/
 
 namespace RGAlgebra
@@ -27,21 +20,6 @@ open SeqAlgebra
 namespace Comp
 
 variable {C : Type*} [SeqAlgebra C] [AbortSeq C] {β γ : Type}
-
-/-- Programs ordered by reverse refinement, for `partial_fixpoint`: approximating from abort. -/
-noncomputable instance instOrderPartialOrder : Lean.Order.PartialOrder (Comp C β) where
-  rel x y := y ≤ x
-  rel_refl := le_rfl
-  rel_trans h h' := h'.trans h
-  rel_antisymm h h' := le_antisymm h' h
-
-/-- Chains have greatest lower bounds under refinement. -/
-noncomputable instance instCCPO : Lean.Order.CCPO (Comp C β) where
-  has_csup {c} _ := ⟨sInf {x | c x}, fun _ => ⟨fun h _ hy => h.trans (sInf_le hy), le_sInf⟩⟩
-
-noncomputable instance instMonadTail : Lean.Order.MonadTail (Comp C) where
-  instCCPO _ := inferInstance
-  bind_mono_right h := bind_mono le_rfl h
 
 omit [AbortSeq C] in
 /-- A continuation matters only at the results its program returns other than by diverging. -/
@@ -72,8 +50,7 @@ theorem loopForIn_le_spec {f : Unit → γ → Comp C (ForInStep γ)} {S : γ �
     (b : γ) : forIn Lean.Loop.mk b f ≤ spec (S b) := by
   refine (measure v).wf.induction (C := fun b => forIn Lean.Loop.mk b f ≤ spec (S b)) b
     fun b ih => ?_
-  change Lean.Loop.forIn _ b f ≤ _
-  rw [Lean.Loop.forIn_eq_of_monadTail]
+  rw [forIn_loop_unfold]
   refine (bind_le_bind_of_ret fun r => ?_).trans (hstep b)
   cases r with
   | done b' => exact Or.inr le_rfl

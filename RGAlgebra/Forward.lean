@@ -295,8 +295,7 @@ theorem RGTriple.loop_ghost {γ : Type} [Nonempty γ] {f : Unit → γ → Comp 
     induction k using Nat.strong_induction_on with
     | _ k ih =>
       intro b
-      change RGTriple r g _ (Lean.Loop.forIn _ b f) Q
-      rw [Lean.Loop.forIn_eq_of_monadTail]
+      rw [forIn_loop_unfold]
       refine RGTriple.bind (hstep k b) fun s => ?_
       cases s with
       | done b' => exact RGTriple.pure subset_rfl

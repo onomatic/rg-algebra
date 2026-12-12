@@ -296,8 +296,7 @@ theorem loopForIn_le_spec_of_stateVariant {γ : Type} {f : Unit → γ → Comp 
         exact le_top
     | succ k ih =>
       intro b
-      change Lean.Loop.forIn _ b f ≤ _
-      rw [Lean.Loop.forIn_eq_of_monadTail]
+      rw [forIn_loop_unfold]
       refine (bind_mono le_rfl fun r => ?_).trans (hstep k b)
       cases r with
       | done b' => exact le_rfl
@@ -372,8 +371,7 @@ theorem loopForIn_le_spec_of_bound {γ : Type} {f : Unit → γ → Comp C (ForI
     induction k using Nat.strong_induction_on with
     | _ k ih =>
       intro b
-      change Lean.Loop.forIn _ b f ≤ _
-      rw [Lean.Loop.forIn_eq_of_monadTail]
+      rw [forIn_loop_unfold]
       refine (bind_mono le_rfl fun r => ?_).trans (hstep k b)
       cases r with
       | done b' => exact le_rfl

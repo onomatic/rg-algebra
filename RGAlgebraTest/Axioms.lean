@@ -14,6 +14,7 @@ import RGAlgebraTest.GrwIn
 import RGAlgebraTest.Feasible
 import RGAlgebraTest.Noninterference
 import RGAlgebraTest.ParSpan
+import RGAlgebraTest.GuarSplit
 
 /-!
 # What the library rests on

@@ -310,8 +310,7 @@ theorem FTriple.loop_ghost [Nonempty γ] {f : Unit → γ → Comp C (ForInStep 
     induction k using Nat.strong_induction_on with
     | _ k ih =>
       intro b
-      change FTriple F r g _ (Lean.Loop.forIn _ b f) Q
-      rw [Lean.Loop.forIn_eq_of_monadTail]
+      rw [forIn_loop_unfold]
       refine FTriple.bind (hstep k b) fun s => ?_
       cases s with
       | done b' => exact FTriple.pure subset_rfl

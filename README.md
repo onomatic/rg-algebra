@@ -5,7 +5,7 @@ Lean 4 with Mathlib.
 
 | Library | What it holds |
 | --- | --- |
-| `RGAlgebra` | Hayes-style rely-guarantee algebra; the `Comp` program monad; total and partial specifications, triples and weakest preconditions over families of specifications; the `rg_vcgen` tactic; `grw_in`, rewriting at a pattern in a monotone or antitone context, with the algebra's monotonicity registered for `gcongr` and `grw`; contracts and nondeterminism inside programs (`assert`, `assume`, methods with `requires`/`ensures`, contracts as programs, choice); data refinement; an interpretation for Lean's own `vcgen` (prototype) |
+| `RGAlgebra` | Hayes-style rely-guarantee algebra; the `Comp` program monad; total and partial specifications, triples and weakest preconditions over families of specifications; the `rg_vcgen` tactic; `grw_in`, rewriting at a pattern in a monotone or antitone context, with the algebra's monotonicity registered for `gcongr` and `grw`; contracts and nondeterminism inside programs (`assert`, `assume`, methods with `requires`/`ensures`, contracts as programs, choice); data refinement; Lean's `while` and `repeat` over programs as the greatest solution of their unfolding; running a program on a larger state, its steps kept within a relation, given that guarantees distribute over `⨾`; an interpretation for Lean's own `vcgen` (prototype) |
 | `Obs` | A trace model of the algebra: commands as lower sets of observations, with finite and infinite runs |
 | `RGAlgebraTest` | Examples and regression tests |
 

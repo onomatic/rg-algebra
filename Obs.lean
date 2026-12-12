@@ -25,4 +25,5 @@ import Obs.Subset
 import Obs.Feasible
 import Obs.Spatial
 import Obs.ConjCut
+import Obs.GuarSplit
 import Obs.ParSpan

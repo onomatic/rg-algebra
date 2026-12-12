@@ -20,6 +20,10 @@ model of the classes ends.
 Primitives with a method standing for them, by definition, are rewritten into the method first
 (`@[rg_prim]`): so code calling `IO.Ref.get` directly is generalised over `MonadHeap`
 (`RGAlgebra.Heap`).
+
+`while` and `repeat` are generalised over their instance too (`ForIn m Lean.Loop Unit`, added
+unless given): at the concrete monad it is Lean's own, and at programs it is `Comp.loop`
+(`Comp.instForInLoop`), not Lean's choice of some solution of the loop's unfolding.
 -/
 
 namespace RGAlgebra.Generalize
@@ -243,9 +247,16 @@ syntax (name := rgGeneralize) "rg_generalize " ident " over " bracketedBinder+ :
   runTermElabM fun _ => do
     let levelsBefore := (← getLevelNames)
     withAutoBoundImplicit <| elabBinders binders fun fvars => do
+      unless fvars.size ≥ 1 do throwError "rg_generalize: give the monad first"
+      -- Loops are the generic monad's own, as instantiated: over programs, `Comp.loop`.
+      let loopTy ← mkAppM ``ForIn #[fvars[0]!, mkConst ``Lean.Loop, mkConst ``Unit]
+      let given ← fvars.anyM fun x => do isDefEq (← inferType x) loopTy
+      let withLoop (k : Array Expr → TermElabM Unit) : TermElabM Unit :=
+        if given then k fvars
+        else withLocalDecl `instLoop .instImplicit loopTy fun x => k (fvars.push x)
+      withLoop fun fvars => do
       let some (.defnInfo info) := (← getEnv).find? c |
         throwError "rg_generalize: {c} is not a definition"
-      unless fvars.size ≥ 1 do throwError "rg_generalize: give the monad first"
       -- The concrete monad: the head of the result type.
       let M ← forallTelescope info.type fun _ r => do
         let .app M _ := r.consumeMData |

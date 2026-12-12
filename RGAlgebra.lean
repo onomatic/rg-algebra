@@ -39,6 +39,7 @@ import RGAlgebra.PartialWp
 import RGAlgebra.FamilyTriple
 import RGAlgebra.StateMaps
 import RGAlgebra.Invariant
+import RGAlgebra.GuarSeq
 import RGAlgebra.CoupledRef
 import RGAlgebra.DataReif
 import RGAlgebra.DataReifEnv

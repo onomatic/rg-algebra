@@ -121,6 +121,38 @@ theorem map_iter (hinf : ∀ S : Set C, h (sInf S) = ⨅ c ∈ S, h c) (c : C) :
     exact sup_le_sup_left (seq_mono_right _ hx) _
   exact hx.trans (h.map_mono (le_iter hpost))
 
+/-- The lift of finitely many iterations is finitely many iterations of the lift. -/
+theorem map_fiter (c : C) : h (fiter c) = fiter (h c) := by
+  have hpow (n : ℕ) : h (seqPow c n) = seqPow (h c) n := by
+    induction n with
+    | zero => exact h.map_nil
+    | succ n ih => rw [seqPow_succ, h.map_seq, ih, seqPow_succ]
+  rw [fiter_eq_iSup, fiter_eq_iSup, h.map_iSup]
+  simp only [hpow]
+
+end SeqHom
+
+namespace SeqHom
+
+variable {C D E : Type*} [SeqAlgebra C] [SeqAlgebra D] [SeqAlgebra E]
+
+/-- Maps of command algebras compose: `k.comp h` is `h`, then `k`. -/
+def comp (k : SeqHom D E) (h : SeqHom C D) : SeqHom C E where
+  toFun := k ∘ h
+  map_sSup' S := by
+    change k (h (sSup S)) = ⨆ c ∈ S, k (h c)
+    rw [h.map_sSup', ← iSup_subtype'', k.map_iSup]
+    exact iSup_subtype'' S fun c => k (h c)
+  map_seq' a b := by
+    change k (h (a ⨾ b)) = k (h a) ⨾ k (h b)
+    rw [h.map_seq, k.map_seq]
+  map_nil' := by
+    change k (h nil) = nil
+    rw [h.map_nil, k.map_nil]
+
+@[simp] theorem comp_apply (k : SeqHom D E) (h : SeqHom C D) (c : C) : k.comp h c = k (h c) :=
+  rfl
+
 end SeqHom
 
 /-- Programs returning `β`: the runs that never return, and for each result the runs that end

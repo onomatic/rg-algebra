@@ -14,4 +14,5 @@ import RGAlgebraTest.GrwIn
 import RGAlgebraTest.Feasible
 import RGAlgebraTest.Noninterference
 import RGAlgebraTest.ParSpan
+import RGAlgebraTest.GuarSplit
 import RGAlgebraTest.Axioms

@@ -37,9 +37,14 @@ The value carried between iterations is an index, not part of the state. So the 
 * bounds on runs (`Comp.loop_run_le_of_wf`): with a variant, a loop runs within any command that
   absorbs itself, includes stopping, and bounds each iteration, such as `terminate`.
 
+Lean's `while` and `repeat` over programs are these loops (`Comp.instForInLoop`, with
+`Comp.forIn_loop_unfold`): the greatest solution of their unfolding, where Lean's own definition,
+for any monad, is only some solution, chosen without saying which.
+
 A map of command algebras carries matrices along it, row by row (`Comp.KEnd.mapHom`), so
-carrying a loop along it gives at most the loop of the carried body (`Comp.map_loop_le`), and
-exactly that when the map preserves meets (`Comp.map_loop`), from `SeqHom.map_iter`.
+carrying a loop along it gives at most the loop of the carried body (`Comp.map_loop_le`,
+`Comp.map_forIn_le`), and exactly that when the map preserves meets (`Comp.map_loop`), from
+`SeqHom.map_iter`.
 -/
 
 namespace RGAlgebra
@@ -519,7 +524,70 @@ theorem loop_run_le_of_wf {c : C} (hc : c ⨾ c ≤ c) (hn : nil ≤ c) (hf : �
   | inl _ => exact le_within_iff.mp le_rfl
   | inr _ => exact (run_pure _).trans_le hn
 
+/-- A loop of a larger body is larger. -/
+theorem loop_mono {f f' : β → Comp C (β ⊕ γ)} (h : ∀ b, f b ≤ f' b) (b : β) :
+    loop f b ≤ loop f' b := by
+  have hb : body f ≤ body f' := KEnd.le_iff.mpr fun r => by
+    cases r with
+    | inl b => exact h b
+    | inr _ => exact le_rfl
+  have hi : iter (body f) ≤ iter (body f') := iter_mono hb
+  exact bind_mono (KEnd.le_iff.mp hi (.inl b)) fun _ => le_rfl
+
 end Loop
+
+/-! ### Lean's `while` and `repeat` -/
+
+section LeanLoop
+
+/-- A step of `forIn` as a step of `Comp.loop`: continue with the new value, or exit with the
+result. -/
+def stepSum : ForInStep γ → γ ⊕ γ
+  | .done c => .inr c
+  | .yield b => .inl b
+
+/-- The body of `Comp.loop` from the body of a `while` or `repeat` loop. -/
+def loopBody (f : Unit → γ → Comp C (ForInStep γ)) (b : γ) : Comp C (γ ⊕ γ) :=
+  f () b >>= fun s => pure (stepSum s)
+
+/-- Code for `forInLoop`: programs are not run, but definitions using loops compile. -/
+def forInLoopImpl {D : Type*} [SeqAlgebra D] [AbortSeq D] {δ : Type} (l : Lean.Loop) (b : δ)
+    (f : Unit → δ → Comp D (ForInStep δ)) : Comp D δ :=
+  Lean.Loop.forIn l b f
+
+/-- A `while` or `repeat` loop: `Comp.loop`. -/
+@[implemented_by forInLoopImpl]
+def forInLoop {D : Type*} [SeqAlgebra D] [AbortSeq D] {δ : Type} (_ : Lean.Loop) (b : δ)
+    (f : Unit → δ → Comp D (ForInStep δ)) : Comp D δ :=
+  loop (loopBody f) b
+
+/-- Lean's `while` and `repeat` loops over programs are `Comp.loop`, the greatest solution of
+their unfolding, keeping the runs that iterate forever. Lean's own `Lean.Loop.forIn`, for any
+monad, is only some solution, chosen without saying which. -/
+instance (priority := high) instForInLoop : ForIn (Comp C) Lean.Loop Unit where
+  forIn := forInLoop
+
+theorem forIn_loop_eq (f : Unit → γ → Comp C (ForInStep γ)) (b : γ) :
+    forIn Lean.Loop.mk b f = loop (loopBody f) b :=
+  rfl
+
+/-- A `while` or `repeat` loop runs its body, then exits or loops again. -/
+theorem forIn_loop_unfold (f : Unit → γ → Comp C (ForInStep γ)) (b : γ) :
+    forIn Lean.Loop.mk b f = f () b >>= fun s => match s with
+      | .done c => pure c
+      | .yield b' => forIn Lean.Loop.mk b' f := by
+  rw [forIn_loop_eq, loop_unfold, loopBody, bind_assoc]
+  congr 1
+  funext s
+  cases s <;> exact pure_bind _ _
+
+/-- A `while` or `repeat` loop of a larger body is larger. -/
+theorem forIn_loop_mono {f f' : Unit → γ → Comp C (ForInStep γ)} (h : ∀ u b, f u b ≤ f' u b)
+    (b : γ) : forIn Lean.Loop.mk b f ≤ forIn Lean.Loop.mk b f' := by
+  rw [forIn_loop_eq, forIn_loop_eq]
+  exact loop_mono (fun b => bind_mono (h () b) fun _ => le_rfl) b
+
+end LeanLoop
 
 /-! ### Carrying loops along maps of command algebras -/
 
@@ -593,6 +661,37 @@ theorem map_loop_le (b : β) : map h (loop f b) ≤ loop (fun b => map h (f b)) 
   exact bind_mono (KEnd.le_iff.mp ((KEnd.mapHom h).map_iter_le (body f)) (.inl b))
     fun _ => le_rfl
 
+/-- The lift of a `while` or `repeat` loop is at most the loop of the lifted body. -/
+theorem map_forIn_le (f : Unit → γ → Comp C (ForInStep γ)) (b : γ) :
+    map h (forIn Lean.Loop.mk b f) ≤ forIn Lean.Loop.mk b fun u c => map h (f u c) := by
+  rw [forIn_loop_eq, forIn_loop_eq]
+  refine (map_loop_le h _ b).trans (le_of_eq (congrArg (loop · b) (funext fun c => ?_)))
+  rw [loopBody, map_bind, loopBody]
+  simp only [map_pure]
+
+/-! The lift of a program is at most a program built alike from bounds on the lifts of its
+parts: the steps of `comp_map_le`. -/
+
+theorem map_bind_le_of {m : Comp C β} {k : β → Comp C γ} {m' : Comp D β} {k' : β → Comp D γ}
+    (hm : map h m ≤ m') (hk : ∀ b, map h (k b) ≤ k' b) : map h (m >>= k) ≤ m' >>= k' := by
+  rw [map_bind]
+  exact bind_mono hm hk
+
+theorem map_pure_le (b : β) : map h (pure b : Comp C β) ≤ pure b :=
+  (map_pure h b).le
+
+theorem map_ite_le {c : Prop} [Decidable c] {m m' : Comp C β} {n n' : Comp D β}
+    (hm : c → map h m ≤ n) (hm' : ¬c → map h m' ≤ n') :
+    map h (if c then m else m') ≤ if c then n else n' := by
+  split
+  · exact hm ‹_›
+  · exact hm' ‹_›
+
+theorem map_forIn_le_of {f : Unit → γ → Comp C (ForInStep γ)}
+    {f' : Unit → γ → Comp D (ForInStep γ)} (hf : ∀ u c, map h (f u c) ≤ f' u c) (b : γ) :
+    map h (forIn Lean.Loop.mk b f) ≤ forIn Lean.Loop.mk b f' :=
+  (map_forIn_le h f b).trans (forIn_loop_mono hf b)
+
 /-- A map of command algebras preserving meets commutes with loops. -/
 theorem map_loop (hinf : ∀ S : Set C, h (sInf S) = ⨅ c ∈ S, h c) (b : β) :
     map h (loop f b) = loop (fun b => map h (f b)) b := by
@@ -619,5 +718,16 @@ theorem triple_loop (f : β → Comp C (β ⊕ γ)) (I : β → P) {Q : γ → P
   | inr g => exact triple_pure Q g
 
 end Comp
+
+/-- `comp_map_le`: carry a lift `Comp.map h` through a program's binds, returns, conditionals
+and `while` or `repeat` loops, against a program of the same shape, leaving a goal for each pair
+of parts it cannot see into, such as steps. -/
+macro "comp_map_le" : tactic => `(tactic| repeat' (first
+  | exact le_rfl
+  | (dsimp only)
+  | exact Comp.map_pure_le _ _
+  | (refine Comp.map_forIn_le_of _ (fun _ _ => ?_) _)
+  | (refine Comp.map_ite_le _ (fun _ => ?_) (fun _ => ?_))
+  | (refine Comp.map_bind_le_of _ ?_ fun _ => ?_)))
 
 end RGAlgebra

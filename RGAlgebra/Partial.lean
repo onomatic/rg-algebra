@@ -372,55 +372,19 @@ theorem RGPTriple.loop [Nonempty γ] (f : β → Comp C (β ⊕ γ)) {I : β →
   rw [seqL_seqL, test_seq_assert, seqL_spec]
   exact spec_mono fun c => test_seq_le _ _
 
-/-- A step of `forIn` as a step of `Comp.loop`: continue with the new value, or exit with the
-result. -/
-def stepSum {γ : Type} : ForInStep γ → γ ⊕ γ
-  | .done c => .inr c
-  | .yield b => .inl b
-
-/-- The body of `Comp.loop` from the body of a `while` or `repeat` loop. -/
-def loopBody (f : Unit → γ → Comp C (ForInStep γ)) (b : γ) : Comp C (γ ⊕ γ) :=
-  f () b >>= fun s => pure (stepSum s)
-
-/-- Lean's `while` and `repeat` loops, which are only pinned to some fixed point of their
-unfolding, refine `Comp.loop`, the greatest: it keeps every run that iterates forever. -/
+/-- Lean's `while` and `repeat` loops are `Comp.loop` (`forIn_loop_eq`). -/
 theorem forIn_loop_le (f : Unit → γ → Comp C (ForInStep γ)) (b : γ) :
-    forIn Lean.Loop.mk b f ≤ loop (loopBody f) b := by
-  have : Nonempty γ := ⟨b⟩
-  set X : γ → Comp C γ := fun b => forIn Lean.Loop.mk b f
-  have hX : ∀ b, X b = f () b >>= fun s => match s with
-      | .done c => pure c
-      | .yield b' => X b' := fun b => by
-    change Lean.Loop.forIn _ b f = _
-    rw [Lean.Loop.forIn_eq_of_monadTail]
-    rfl
-  let inr' : γ → Comp C (γ ⊕ γ) := fun c => pure (.inr c)
-  let Y : KEnd C (γ ⊕ γ) := Sum.elim (fun b => X b >>= inr') inr'
-  have hY : Y ≤ iter (body (loopBody f)) := by
-    refine le_iter (KEnd.le_iff.mpr fun i => ?_)
-    rw [KEnd.sup_apply, KEnd.nil_apply, KEnd.seq_apply]
-    cases i with
-    | inl b =>
-      refine le_sup_of_le_right (le_of_eq ?_)
-      change X b >>= inr' = loopBody f b >>= Y
-      rw [hX, loopBody, bind_assoc, bind_assoc]
-      congr 1
-      funext s
-      cases s with
-      | done c => simp only [pure_bind, stepSum]; rfl
-      | yield b' => simp only [pure_bind, stepSum]; rfl
-    | inr c => exact le_sup_left
-  calc X b = (X b >>= inr') >>= exits := by
-        rw [bind_assoc]
-        simp only [inr', pure_bind]
-        exact (bind_pure _).symm
-    _ = Y (.inl b) >>= exits := rfl
-    _ ≤ iter (body (loopBody f)) (.inl b) >>= exits :=
-        bind_mono (KEnd.le_iff.mp hY (.inl b)) fun _ => le_rfl
+    forIn Lean.Loop.mk b f ≤ loop (loopBody f) b :=
+  (forIn_loop_eq f b).le
 
 theorem STriple.conseq {p p' : Set α} {m : Comp C β} {Q Q' : β → C} (hp : p' ⊆ p)
     (hQ : ∀ b, Q b ≤ Q' b) (h : STriple p m Q) : STriple p' m Q' :=
   sTriple_iff_le_wp.mpr ((test_mono hp).trans ((sTriple_iff_le_wp.mp h).trans (wp_mono hQ)))
+
+/-- A program below one meeting a specification meets it. -/
+theorem STriple.of_le {p : Set α} {m m' : Comp C β} {Q : β → C} (hle : m' ≤ m)
+    (h : STriple p m Q) : STriple p m' Q :=
+  (seqL_mono_right _ hle).trans h
 
 theorem STriple.pure {p : Set α} {b : β} {Q : β → C} (h : (τ p : C) ≤ Q b) :
     STriple p (Pure.pure b : Comp C β) Q :=

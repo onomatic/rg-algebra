@@ -238,15 +238,6 @@ theorem leftFirst_le_par (c d : C) : (c ∥[leftFirst D] d) ≤ c ∥ d :=
 
 /-! ### Cutting a parallel composition where both threads have finished -/
 
-theorem _root_.RGAlgebra.SeqHom.map_fiter {C' D' : Type*} [SeqAlgebra C'] [SeqAlgebra D']
-    (h : SeqHom C' D') (c : C') : h (fiter c) = fiter (h c) := by
-  have hpow (n : ℕ) : h (seqPow c n) = seqPow (h c) n := by
-    induction n with
-    | zero => exact h.map_nil
-    | succ n ih => rw [seqPow_succ, h.map_seq, ih, seqPow_succ]
-  rw [fiter_eq_iSup, fiter_eq_iSup, h.map_iSup]
-  simp only [hpow]
-
 section Cut
 
 variable [ParSpanLaws C α D] [TwoThreadCut D α]
