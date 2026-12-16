@@ -28,7 +28,7 @@ out. Law (65) for `⊓` is (20).
   precision hypothesis: in this form, precision is part of what `E` is asked to satisfy.
 -/
 
-namespace RGAlgebra
+namespace RGAlgebra.Archive
 
 open SeqAlgebra RelyGuaranteeAlgebra
 
@@ -93,4 +93,4 @@ theorem lib_pieces {ι : Sort*} (X Y : ι → C) (hY : ∀ v, E (Y v) = Y v) :
 
 end IsLiberation
 
-end RGAlgebra
+end RGAlgebra.Archive

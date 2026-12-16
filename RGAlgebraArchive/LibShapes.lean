@@ -51,7 +51,7 @@ downset model). That is not assumed here.
 * `denF_guard`, `lib_guard` : the guard example.
 -/
 
-namespace RGAlgebra
+namespace RGAlgebra.Archive
 
 open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps
 
@@ -379,4 +379,4 @@ theorem lib_guard {E : α → α → Prop} {a : Set (α × α)} {q : Set α} (h 
   simp only [guardF, Shape.blur, Shape.den, denL, List.map_cons, List.map_nil, hp, hf,
     cyl_empty, atom_step, seq_nil, step_empty, bot_sup_eq]
 
-end RGAlgebra
+end RGAlgebra.Archive

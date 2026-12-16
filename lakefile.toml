@@ -1,7 +1,7 @@
 name = "rg_algebra"
 version = "0.1.0"
 keywords = ["math"]
-defaultTargets = ["RGAlgebra", "RGAlgebraTest", "Obs"]
+defaultTargets = ["RGAlgebra", "RGAlgebraTest", "Obs", "RGAlgebraArchive"]
 
 [leanOptions]
 pp.unicode.fun = true # pretty-prints `fun a ↦ b`
@@ -27,3 +27,6 @@ name = "RGAlgebraTest"
 
 [[lean_lib]]
 name = "Obs"
+
+[[lean_lib]]
+name = "RGAlgebraArchive"

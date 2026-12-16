@@ -1,223 +1,394 @@
 import RGAlgebra.Sync
+import Optics.Lens
 
 /-!
-# Liberation from parallel composition and the exchange law
+# Liberation
 
-Liberation of a command `c` with respect to a thread `P` (say, one that changes `x`
-arbitrarily) is computed in the parallel quantale: remove `P` by septraction, then run `P`
-again alongside,
+Meinicke and Hayes (*Handling localisation in rely/guarantee concurrency: an algebraic
+approach*; the Isabelle theories `General/Liberation.thy`, `General/Sequential_Liberation.thy`,
+`AbstractAtomicTest/Test_Liberation.thy` and `AbstractAtomicTest/Sync_Liberation.thy` of the
+rg-algebra development, whose equation numbers are used below) axiomatise *liberation*: `E x c`
+is `c` with the variable `x` made arbitrary in every state. Local variable blocks are built
+from it (`RGAlgebra.LocalVar`).
 
-    E c = P ∥ L c,
+The state has named variables (`Vars`): a lawful lens for each, those of distinct variables
+independent. Liberation of states and relations is then defined, not assumed: a state predicate
+is liberated by letting `x` be anything (`libS`), a relation by doing so at both ends (`libR`),
+at its first state only (`firstR`) or its last (`lastR`). The variable is unchanged by `idv x`.
 
-where `L` is left adjoint to `P ∥ ·`. The adjunction is *relative* to a class `D` of
-remainders (say, commands that never take a step of `P`'s kind): `L c` is in `D`, and
-`L c ≤ a ↔ c ≤ P ∥ a` for `a` in `D` (`RelAdj`). An unrestricted adjoint is the case where
-`D` holds of everything (`RelAdj.of_gc`), but in a trace model it does not exist: a step that
-`P` could take might also be the remainder's, so `P ∥ ·` does not preserve meets
-(`SepRG.ParLiberation.par_not_inf`). Restricted to `D` it does, which is an algebraic form of
-precision. The trace model discharges both hypotheses there (`SepRG.ParLiberation`).
+Liberation of commands is assumed, in two layers, as in Isabelle's locales.
 
-The exchange law `(a ∥ b) ⨾ (c ∥ d) ≤ (a ⨾ c) ∥ (b ⨾ d)` then relates this liberation to the
-sequential quantale.
+`Liberation` (`lib_lattice`, `test_liberation`, `sync_liberation`):
+
+* (19) `c ≤ E c`: liberation only adds behaviour;
+* (20) `E (c ⊓ E d) = E c ⊓ E d`: the cylindric law;
+* (21) liberations commute;
+* (22) liberation preserves joins;
+* tests, program steps and environment steps are liberated as their predicates and relations;
+* (65) `E (c ⊗ E d) = E c ⊗ E d` for `∥` and `⋒`.
+
+`LiberationStages` (`liberation_stages`, `seq_lib`) adds liberation of the first state of a
+run only, `F x`, and of the last, `L x`, each with the lattice laws of `E`, and
+
+* (37), (38) `F c ≤ E c` and `L c ≤ E c`;
+* (39)–(41) liberations at different stages commute;
+* tests are liberated the same way at every stage; steps at their first or last state;
+* (66) `F (c ⊗ F d) = F c ⊗ F d` for `∥` and `⋒`;
+* (59), (60) the sequential laws `E (c ⨾ F d) = E c ⨾ E d = E (L c ⨾ d)`: liberating the junction
+  at either side decouples the two liberations.
+
+The laws for steps replace the abstract liberation of relations in Isabelle's `rg_lib`, since
+here steps are primitive. The runs model is an instance (`Obs.Cmd.instLiberation`), computed by
+septraction over spans (`Obs.Liberation`).
 
 ## Main results
 
-* `le_libE`, `libE_mono`, `libE_libE`, `libE_sup` : liberation is a closure operator that
-  preserves binary joins (when `D` is closed under them), from the adjunction alone.
-* `par_lax` : if `P ⨾ P ≤ P`, then `P ∥ ·` is lax monoidal for `⨾`, by the exchange law.
-* `L_oplax` : so its left adjoint is oplax, `L (c ⨾ d) ≤ L c ⨾ L d` (doctrinal adjunction),
-  when `D` is closed under `⨾`.
-* `libE_seq_le`, `libE_of_seq_le` : both the sequence of liberations and the liberation of
-  the sequence lie below liberating each part and running one `P` across the whole,
-  `P ∥ (L c ⨾ L d)`. This is the part of the sequential law of liberation that the exchange
-  law gives for free.
-* `sched_le_libE` : any sequential schedule of a piece of `P` against the remainder of `c` lies
-  below the liberation of `c`. In particular the sequential liberation of a step (its remainder
-  and a havoc piece, in either order) lies below the parallel one (`seq_lib_le`).
-* `libE_pieces` : a step encoded by its pieces, `⨆ v, X v ∥ Y v` (the `x`-piece reading
-  `x = v`, the rest-piece using `v`), liberates to `⨆ v, P ∥ Y v`: the `x`-pieces are absorbed
-  into `P`. This needs each `X v ≤ P`, each `Y v` a remainder, and *precision* of the
-  `x`-pieces: `X v ∥ y ≤ P ∥ z → y ≤ z` on remainders.
-* `piece_le_guar` : for `P = guar H`, a piece padded with environment steps,
-  `iter (ε e) ⨾ π a ⨾ iter (ε e)` with `a ⊆ H`, is below `P`; and `guar_seq_guar` gives
-  `P ⨾ P ≤ P`. So of the hypotheses of `libE_pieces`, only the remainder class and precision
-  are left to a model.
+* `lib_bot`, `lib_top`, `lib_idem`, `lib_mono`, `lib_sup`, `lib_iSup`, `lib_nil` : consequences
+  of the laws, as in `Liberation.thy` and `Test_Liberation.thy`.
+* `lib_par_free`, `lib_conj_free`, `lib_inf_free` : a part free of `x` (`E x d = d`) passes
+  through liberation.
+* `lib_seq_le` : liberation of a sequence lies within the sequence of liberations.
 -/
+
+universe u v
 
 namespace RGAlgebra
 
-open SeqAlgebra RelyGuaranteeAlgebra
+open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps
 
-variable {C : Type*} [RelyGuaranteeAlgebra C] {P : C} {D : C → Prop} {L : C → C}
+/-- A state with named variables: a lawful lens onto each, those of distinct variables
+independent. -/
+class Vars (α : Type u) (V : Type v) where
+  /-- The values of a variable. -/
+  Val : V → Type u
+  /-- The lens onto a variable. -/
+  lens : (x : V) → LawfulLens α (Val x)
+  /-- Distinct variables are set independently. -/
+  set_comm {x y : V} : x ≠ y → ∀ (s : α) (a : Val x) (b : Val y),
+    (lens x).set ((lens y).set s b) a = (lens y).set ((lens x).set s a) b
 
-/-- `L` is left adjoint to `P ∥ ·` relative to the remainders `D`. -/
-structure RelAdj (P : C) (D : C → Prop) (L : C → C) : Prop where
-  mem (c : C) : D (L c)
-  adj (c : C) {a : C} : D a → (L c ≤ a ↔ c ≤ P ∥ a)
+section Rest
 
-/-- An unrestricted left adjoint is a relative one, for every command a remainder. -/
-theorem RelAdj.of_gc (hL : GaloisConnection L (P ∥ ·)) : RelAdj P (fun _ => True) L :=
-  ⟨fun _ => trivial, fun c a _ => hL c a⟩
+variable {α a : Type u}
 
-/-- Liberation with respect to `P`, given a left adjoint `L` of `P ∥ ·`. -/
-def libE (P : C) (L : C → C) (c : C) : C := P ∥ L c
+/-- Two states have the same rest when the second is the first with the focus set. -/
+def lensSetoid (l : LawfulLens α a) : Setoid α where
+  r s t := l.set s (l.get t) = t
+  iseqv := by
+    refine ⟨l.set_get, fun {s t} h => ?_, fun {s t u} h₁ h₂ => ?_⟩
+    · rw [← h, l.set_set, l.set_get]
+    · rw [← h₂, ← h₁, l.set_set, l.get_set]
 
-/-! ### A closure operator -/
+/-- The rest of a state: the state up to the focus of a lens. -/
+abbrev Rest (l : LawfulLens α a) : Type u := Quotient (lensSetoid l)
 
-section Closure
+theorem rest_eq_iff {l : LawfulLens α a} {s t : α} :
+    (Quotient.mk _ s : Rest l) = Quotient.mk _ t ↔ l.set s (l.get t) = t :=
+  Quotient.eq
 
-variable (hL : RelAdj P D L)
-include hL
+theorem rest_set (l : LawfulLens α a) (s : α) (v : a) :
+    (Quotient.mk _ (l.set s v) : Rest l) = Quotient.mk _ s :=
+  rest_eq_iff.mpr (by rw [l.set_set, l.set_get])
 
-theorem le_libE (c : C) : c ≤ libE P L c := (hL.adj c (hL.mem c)).mp le_rfl
+end Rest
 
-theorem L_mono {c d : C} (h : c ≤ d) : L c ≤ L d :=
-  (hL.adj c (hL.mem d)).mpr (h.trans (le_libE hL d))
+section States
 
-@[gcongr] theorem libE_mono {c d : C} (h : c ≤ d) : libE P L c ≤ libE P L d :=
-  par_mono_right P (L_mono hL h)
+variable {α : Type u} {V : Type v} [Vars α V]
 
-theorem libE_libE (c : C) : libE P L (libE P L c) = libE P L c :=
-  le_antisymm (par_mono_right P ((hL.adj _ (hL.mem c)).mpr le_rfl)) (le_libE hL _)
+open Vars
 
-theorem libE_sup (hD : ∀ a b, D a → D b → D (a ⊔ b)) (c d : C) :
-    libE P L (c ⊔ d) = libE P L c ⊔ libE P L d := by
-  have hLs : L (c ⊔ d) = L c ⊔ L d := by
-    refine le_antisymm ((hL.adj _ (hD _ _ (hL.mem c) (hL.mem d))).mpr ?_)
-      (sup_le (L_mono hL le_sup_left) (L_mono hL le_sup_right))
-    exact sup_le ((le_libE hL c).trans (par_mono_right P le_sup_left))
-      ((le_libE hL d).trans (par_mono_right P le_sup_right))
-  rw [libE, hLs, par_sup]
-  rfl
+/-- Two states that differ at most in `x`: they have the same rest. -/
+def vary (x : V) : Set (α × α) := {e | (lens x).set e.1 ((lens x).get e.2) = e.2}
 
-end Closure
+/-- The projection of a state to its rest, up to `x`. -/
+abbrev rest (x : V) : α → Rest (lens (α := α) x) := Quotient.mk _
 
-/-! ### The sequential law, from the exchange law -/
+theorem rest_eq_rest {x : V} {s t : α} : rest x s = rest x t ↔ (s, t) ∈ vary x :=
+  rest_eq_iff
 
-/-- `P ∥ ·` is lax monoidal for sequential composition, when `P ⨾ P ≤ P`. -/
-theorem par_lax (hP : P ⨾ P ≤ P) (a b : C) : (P ∥ a) ⨾ (P ∥ b) ≤ P ∥ (a ⨾ b) :=
-  (seq_par_exchange P P a b).trans (par_mono hP le_rfl)
+/-- The steps that leave `x` unchanged: Meinicke and Hayes's `id(x)`. -/
+def idv (x : V) : Set (α × α) := {e | (lens x).get e.2 = (lens x).get e.1}
 
-/-- So its left adjoint is oplax monoidal, when remainders are closed under `⨾`. -/
-theorem L_oplax (hL : RelAdj P D L) (hD : ∀ a b, D a → D b → D (a ⨾ b)) (hP : P ⨾ P ≤ P)
-    (c d : C) : L (c ⨾ d) ≤ L c ⨾ L d :=
-  (hL.adj _ (hD _ _ (hL.mem c) (hL.mem d))).mpr
-    ((seq_mono (le_libE hL c) (le_libE hL d)).trans (par_lax hP _ _))
+/-- A state predicate with `x` liberated. -/
+def libS (x : V) (p : Set α) : Set α := {s | ∃ t ∈ p, (s, t) ∈ vary x}
 
-/-- The sequence of liberations is below liberating each part under one `P`. -/
-theorem libE_seq_le (hP : P ⨾ P ≤ P) (c d : C) :
-    libE P L c ⨾ libE P L d ≤ P ∥ (L c ⨾ L d) :=
-  par_lax hP _ _
+/-- A relation with `x` liberated at both ends. -/
+def libR (x : V) (r : Set (α × α)) : Set (α × α) :=
+  {e | ∃ a b, (e.1, a) ∈ vary x ∧ (a, b) ∈ r ∧ (b, e.2) ∈ vary x}
 
-/-- So is the liberation of the sequence. -/
-theorem libE_of_seq_le (hL : RelAdj P D L) (hD : ∀ a b, D a → D b → D (a ⨾ b))
-    (hP : P ⨾ P ≤ P) (c d : C) : libE P L (c ⨾ d) ≤ P ∥ (L c ⨾ L d) :=
-  par_mono_right P (L_oplax hL hD hP c d)
+/-- A relation with `x` liberated at its first state. -/
+def firstR (x : V) (r : Set (α × α)) : Set (α × α) :=
+  {e | ∃ a, (e.1, a) ∈ vary x ∧ (a, e.2) ∈ r}
 
-/-! ### Sequential liberation is below parallel liberation -/
+/-- A relation with `x` liberated at its last state. -/
+def lastR (x : V) (r : Set (α × α)) : Set (α × α) :=
+  {e | ∃ b, (e.1, b) ∈ r ∧ (b, e.2) ∈ vary x}
 
-section Bridge
+theorem mem_vary {x : V} {s t : α} : (s, t) ∈ vary x ↔ ∃ a, t = (lens x).set s a :=
+  ⟨fun h => ⟨_, h.symm⟩, fun ⟨a, h⟩ => by
+    change (lens x).set s ((lens x).get t) = t
+    rw [h, (lens x).get_set]⟩
 
-variable (hL : RelAdj P D L) {X r c : C}
-  (hcanc : ∀ y z, D y → D z → X ∥ y ≤ P ∥ z → y ≤ z) (hr : D r) (hc : c = X ∥ r)
-include hL hcanc hr hc
+theorem vary_refl (x : V) (s : α) : (s, s) ∈ vary x := (lens x).set_get s
 
-/-- When `c` is a thread `X` in parallel with a remainder `r`, and `X` cancels against `P` on
-remainders (precision), the remainder lies within the septraction. -/
-theorem rem_le_L : r ≤ L c :=
-  hcanc r (L c) hr (hL.mem c) (hc ▸ le_libE hL c)
+theorem vary_symm {x : V} {s t : α} (h : (s, t) ∈ vary x) : (t, s) ∈ vary x := by
+  change (lens x).set t ((lens x).get s) = s
+  rw [← show (lens x).set s ((lens x).get t) = t from h, (lens x).set_set, (lens x).set_get]
 
-/-- Any sequential schedule of pieces within `P` against pieces of the remainder lies below
-the liberation of `c`: the exchange law turns the schedule into a parallel composition. -/
-theorem sched_le_libE {h₁ h₂ b₁ b₂ : C} (hh : h₁ ⨾ h₂ ≤ P) (hb : b₁ ⨾ b₂ ≤ r) :
-    (h₁ ∥ b₁) ⨾ (h₂ ∥ b₂) ≤ libE P L c :=
-  (seq_par_exchange h₁ h₂ b₁ b₂).trans
-    (par_mono hh (hb.trans (rem_le_L hL hcanc hr hc)))
+theorem vary_trans {x : V} {s m t : α} (h₁ : (s, m) ∈ vary x) (h₂ : (m, t) ∈ vary x) :
+    (s, t) ∈ vary x := by
+  change (lens x).set s ((lens x).get t) = t
+  rw [← show (lens x).set m ((lens x).get t) = t from h₂,
+    ← show (lens x).set s ((lens x).get m) = m from h₁, (lens x).set_set, (lens x).get_set]
 
-/-- The sequential liberation of a step, a havoc piece `h` and the remainder `b` in either
-order, lies below its parallel liberation. -/
-theorem seq_lib_le {h b : C} (hh₁ : h ⨾ skip ≤ P) (hh₂ : skip ⨾ h ≤ P)
-    (hb₁ : skip ⨾ b ≤ r) (hb₂ : b ⨾ skip ≤ r) :
-    h ⨾ b ⊔ b ⨾ h ≤ libE P L c := by
-  refine sup_le ?_ ?_
-  · have := sched_le_libE hL hcanc hr hc hh₁ hb₁
-    rwa [par_skip, skip_par] at this
-  · have := sched_le_libE hL hcanc hr hc hh₂ hb₂
-    rwa [skip_par, par_skip] at this
+theorem subset_libS (x : V) (p : Set α) : p ⊆ libS x p := fun s hs => ⟨s, hs, vary_refl x s⟩
 
-end Bridge
+theorem subset_libR (x : V) (r : Set (α × α)) : r ⊆ libR x r :=
+  fun e he => ⟨e.1, e.2, vary_refl x _, he, vary_refl x _⟩
 
-/-! ### Steps encoded by their pieces -/
+theorem libS_univ (x : V) : libS x (Set.univ : Set α) = Set.univ :=
+  Set.eq_univ_of_forall fun s => subset_libS x _ (Set.mem_univ s)
 
-section Pieces
+/-- Liberating `x` at both ends, any change is possible once `x` is left alone. -/
+theorem libR_idv (x : V) : libR x (idv x : Set (α × α)) = Set.univ := by
+  refine Set.eq_univ_of_forall fun e => ⟨e.1, (lens x).set e.2 ((lens x).get e.1),
+    vary_refl x _, ?_, ?_⟩
+  · change (lens x).get ((lens x).set e.2 ((lens x).get e.1)) = (lens x).get e.1
+    rw [(lens x).get_set]
+  · change (lens x).set _ ((lens x).get e.2) = e.2
+    rw [(lens x).set_set, (lens x).set_get]
 
-variable (hL : RelAdj P D L)
-include hL
+end States
 
-/-- Liberation is a left adjoint, so it preserves nonempty joins when remainders are closed
-under them. -/
-theorem L_iSup {ι : Sort*} [Nonempty ι] (hD : ∀ f : ι → C, (∀ i, D (f i)) → D (⨆ i, f i))
-    (c : ι → C) : L (⨆ i, c i) = ⨆ i, L (c i) := by
-  refine le_antisymm ((hL.adj _ (hD _ fun i => hL.mem (c i))).mpr (iSup_le fun i => ?_))
-    (iSup_le fun i => L_mono hL (le_iSup c i))
-  exact (le_libE hL (c i)).trans (par_mono_right P (le_iSup (fun i => L (c i)) i))
+/-- Liberation of commands: Meinicke and Hayes's laws for `E x`. -/
+class Liberation (C : Type*) (α : outParam (Type u)) (V : Type v) [RelyGuaranteeAlgebra C]
+    [Tests C (Set α)] [SyncSteps C α] [Vars α V] where
+  /-- `c` with `x` made arbitrary in every state. -/
+  lib : V → C → C
+  /-- (19) Liberation only adds behaviour. -/
+  le_lib (x : V) (c : C) : c ≤ lib x c
+  /-- (20) The cylindric law. -/
+  lib_inf (x : V) (c d : C) : lib x (c ⊓ lib x d) = lib x c ⊓ lib x d
+  /-- (21) Liberations commute. -/
+  lib_comm (x y : V) (c : C) : lib x (lib y c) = lib y (lib x c)
+  /-- (22) Liberation preserves joins. -/
+  lib_sSup (x : V) (S : Set C) : lib x (sSup S) = ⨆ c ∈ S, lib x c
+  /-- A test is liberated as its predicate (`test_lib`). -/
+  lib_test (x : V) (p : Set α) : lib x (τ p) = τ (libS x p)
+  /-- A program step is liberated as its relation. -/
+  lib_step (x : V) (r : Set (α × α)) : lib x (π r) = π (libR x r)
+  /-- An environment step is liberated as its relation. -/
+  lib_env (x : V) (r : Set (α × α)) : lib x (ε r) = ε (libR x r)
+  /-- (65) for `∥`. -/
+  lib_par (x : V) (c d : C) : lib x (c ∥ lib x d) = lib x c ∥ lib x d
+  /-- (65) for `⋒`. -/
+  lib_conj (x : V) (c d : C) : lib x (c ⋒ lib x d) = lib x c ⋒ lib x d
 
-variable {X Y : C} (hX : X ≤ P) (hY : D Y)
-  (hprec : ∀ y z, D y → D z → X ∥ y ≤ P ∥ z → y ≤ z)
-include hX hY hprec
+/-- Liberation at the first and last states of a run, and the sequential laws. -/
+class LiberationStages (C : Type*) (α : outParam (Type u)) (V : Type v)
+    [RelyGuaranteeAlgebra C] [Tests C (Set α)] [SyncSteps C α] [Vars α V]
+    extends Liberation C α V where
+  /-- `c` with `x` made arbitrary in its first state. -/
+  first : V → C → C
+  /-- `c` with `x` made arbitrary in its last state. -/
+  last : V → C → C
+  le_first (x : V) (c : C) : c ≤ first x c
+  first_inf (x : V) (c d : C) : first x (c ⊓ first x d) = first x c ⊓ first x d
+  first_comm (x y : V) (c : C) : first x (first y c) = first y (first x c)
+  first_sSup (x : V) (S : Set C) : first x (sSup S) = ⨆ c ∈ S, first x c
+  le_last (x : V) (c : C) : c ≤ last x c
+  last_inf (x : V) (c d : C) : last x (c ⊓ last x d) = last x c ⊓ last x d
+  last_comm (x y : V) (c : C) : last x (last y c) = last y (last x c)
+  last_sSup (x : V) (S : Set C) : last x (sSup S) = ⨆ c ∈ S, last x c
+  /-- (37) -/
+  first_le_lib (x : V) (c : C) : first x c ≤ lib x c
+  /-- (38) -/
+  last_le_lib (x : V) (c : C) : last x c ≤ lib x c
+  /-- (39) -/
+  lib_first (x y : V) (c : C) : lib x (first y c) = first y (lib x c)
+  /-- (40) -/
+  lib_last (x y : V) (c : C) : lib x (last y c) = last y (lib x c)
+  /-- (41) -/
+  first_last (x y : V) (c : C) : first x (last y c) = last y (first x c)
+  /-- A test is liberated the same way at its first state (`test_first`). -/
+  first_test (x : V) (p : Set α) : first x (τ p) = τ (libS x p)
+  /-- And at its last (`test_last`). -/
+  last_test (x : V) (p : Set α) : last x (τ p) = τ (libS x p)
+  first_step (x : V) (r : Set (α × α)) : first x (π r) = π (firstR x r)
+  first_env (x : V) (r : Set (α × α)) : first x (ε r) = ε (firstR x r)
+  last_step (x : V) (r : Set (α × α)) : last x (π r) = π (lastR x r)
+  last_env (x : V) (r : Set (α × α)) : last x (ε r) = ε (lastR x r)
+  /-- (66) for `∥`. -/
+  first_par (x : V) (c d : C) : first x (c ∥ first x d) = first x c ∥ first x d
+  /-- (66) for `⋒`. -/
+  first_conj (x : V) (c d : C) : first x (c ⋒ first x d) = first x c ⋒ first x d
+  /-- (59) Liberating the junction at the start of the second decouples the liberations. -/
+  lib_seq_first (x : V) (c d : C) : lib x (c ⨾ first x d) = lib x c ⨾ lib x d
+  /-- (60) Or at the end of the first. -/
+  lib_last_seq (x : V) (c d : C) : lib x (last x c ⨾ d) = lib x c ⨾ lib x d
 
-/-- Septraction of a precise piece within `P` leaves exactly the remainder. -/
-theorem L_piece : L (X ∥ Y) = Y :=
-  le_antisymm ((hL.adj _ hY).mpr (par_mono hX le_rfl))
-    (hprec Y _ hY (hL.mem _) (le_libE hL _))
+/-- The junction law, Meinicke, Hayes and Jones's (27) (*Data reification in a concurrent
+rely-guarantee algebra*), relative to a predicate `Q`: liberation commutes with continuing by
+steps free of `x`, when each of those steps from a state of `Q` lifts, up to `x`, to a hidden
+step into `Q`, and the hidden steps are among them. With it a local variable can be hidden one
+block at a time (`RGAlgebra.LocalVar`). It is not among Meinicke and Hayes's laws for
+liberation, so it is a class of its own. -/
+class LiberationJunction (C : Type*) (α : outParam (Type u)) (V : Type v)
+    [RelyGuaranteeAlgebra C] [Tests C (Set α)] [SyncSteps C α] [Vars α V]
+    extends Liberation C α V where
+  /-- The junction law for an iteration of steps. -/
+  lib_seq_iter (x : V) (c : C) (Q : Set α) {g r g' r' : Set (α × α)}
+    (hgf : libR x g = g) (hrf : libR x r = r) (hg' : g' ⊆ g) (hr' : r' ⊆ r)
+    (hg : ∀ s ∈ Q, ∀ t', (s, t') ∈ g → ∃ t ∈ Q, (t', t) ∈ vary x ∧ (s, t) ∈ g')
+    (hr : ∀ s ∈ Q, ∀ t', (s, t') ∈ r → ∃ t ∈ Q, (t', t) ∈ vary x ∧ (s, t) ∈ r') :
+    lib x (c ⨾ τ Q ⨾ iter (atom g' r')) = lib x (c ⨾ τ Q) ⨾ iter (atom g r)
+  /-- The junction law for one step, which lifts from a state of `Q` to anywhere. -/
+  lib_seq_atom_le (x : V) (c : C) (Q : Set α) {g r g' r' : Set (α × α)}
+    (hgf : libR x g = g) (hrf : libR x r = r)
+    (hg : ∀ s ∈ Q, ∀ t', (s, t') ∈ g → ∃ t, (t', t) ∈ vary x ∧ (s, t) ∈ g')
+    (hr : ∀ s ∈ Q, ∀ t', (s, t') ∈ r → ∃ t, (t', t) ∈ vary x ∧ (s, t) ∈ r') :
+    lib x (c ⨾ τ Q) ⨾ atom g r ≤ lib x (c ⨾ τ Q ⨾ atom g' r')
 
-/-- So liberation absorbs the piece into `P`. -/
-theorem libE_piece : libE P L (X ∥ Y) = P ∥ Y := by
-  rw [libE, L_piece hL hX hY hprec]
+namespace Liberation
 
-end Pieces
+variable {C : Type*} {α : Type u} {V : Type v} [RelyGuaranteeAlgebra C] [Tests C (Set α)]
+  [SyncSteps C α] [Vars α V] [Liberation C α V]
 
-/-- A step encoded by its pieces liberates to `P` alongside the rest-pieces. -/
-theorem libE_pieces (hL : RelAdj P D L) {ι : Sort*} [Nonempty ι]
-    (hD : ∀ f : ι → C, (∀ i, D (f i)) → D (⨆ i, f i)) {X Y : ι → C} (hX : ∀ v, X v ≤ P)
-    (hY : ∀ v, D (Y v)) (hprec : ∀ v y z, D y → D z → X v ∥ y ≤ P ∥ z → y ≤ z) :
-    libE P L (⨆ v, X v ∥ Y v) = ⨆ v, P ∥ Y v := by
-  rw [libE, L_iSup hL hD, par_iSup]
-  exact iSup_congr fun v => libE_piece hL (hX v) (hY v) (hprec v)
+/-- `E x`. -/
+scoped notation "𝔼" => Liberation.lib
 
-/-! ### Padded pieces lie within the havoc thread -/
+theorem lib_iSup {ι : Sort*} (x : V) (f : ι → C) : lib x (⨆ i, f i) = ⨆ i, lib x (f i) := by
+  rw [← sSup_range, lib_sSup, iSup_range]
 
-section Guar
+theorem lib_sup (x : V) (c d : C) : lib x (c ⊔ d) = lib x c ⊔ lib x d := by
+  rw [← sSup_pair, lib_sSup, iSup_pair]
 
-open Steps SyncSteps
+@[simp] theorem lib_bot (x : V) : lib x (⊥ : C) = ⊥ := by
+  rw [← sSup_empty, lib_sSup]
+  simp
 
-variable {α : Type*} [Tests C (Set α)] [SyncSteps C α] {H a e : Set (α × α)}
+@[simp] theorem lib_top (x : V) : lib x (⊤ : C) = ⊤ := top_le_iff.mp (le_lib x ⊤)
 
-/-- The havoc thread is closed under sequencing. -/
-theorem guar_seq_guar (H : Set (α × α)) : (guar H : C) ⨾ guar H ≤ guar H := rgSpec_seq _ _
+@[gcongr] theorem lib_mono (x : V) {c d : C} (h : c ≤ d) : lib x c ≤ lib x d := by
+  have e := lib_sup x c d
+  rw [sup_eq_right.mpr h] at e
+  rw [e]
+  exact le_sup_left
 
-/-- Environment steps of any kind are within a guarantee. -/
-theorem iter_env_le_guar (e H : Set (α × α)) : (iter (ε e) : C) ≤ guar H := by
-  refine le_rgSpec ?_
-  conv_lhs => rw [iter_unfold]
-  refine sup_le (le_sup_of_le_left le_sup_left) (le_sup_of_le_left (le_sup_of_le_right ?_))
-  exact seq_mono_left ((env_mono (Set.subset_univ e)).trans le_sup_right) _
+theorem lib_idem (x : V) (c : C) : lib x (lib x c) = lib x c := by
+  have h := lib_inf x ⊤ c
+  rwa [top_inf_eq, lib_top, top_inf_eq] at h
 
-/-- A program step within `H` is within `guar H`. -/
-theorem step_le_guar (h : a ⊆ H) : (π a : C) ≤ guar H := by
-  calc (π a : C) = π a ⨾ nil := (seq_nil _).symm
-    _ ≤ atom H Set.univ ⨾ guar H :=
-        seq_mono (le_sup_of_le_left (step_mono h)) (nil_le_rgSpec _ _)
-    _ ≤ guar H := by
-        conv_rhs => rw [guar, rgSpec_unfold]
-        exact le_sup_of_le_left le_sup_right
+theorem lib_le_iff (x : V) {c d : C} : lib x c ≤ lib x d ↔ c ≤ lib x d :=
+  ⟨(le_lib x c).trans, fun h => (lib_mono x h).trans (lib_idem x d).le⟩
 
-/-- A piece padded with environment steps is within `guar H` when its step is. -/
-theorem piece_le_guar (e : Set (α × α)) (h : a ⊆ H) :
-    (iter (ε e) ⨾ π a ⨾ iter (ε e) : C) ≤ guar H :=
-  (seq_mono (seq_mono (iter_env_le_guar e H) (step_le_guar h)) (iter_env_le_guar e H)).trans
-    ((seq_mono_left (guar_seq_guar H) _).trans (guar_seq_guar H))
+/-- `nil` is the test of every state, which liberation keeps (`lib_nil`). -/
+@[simp] theorem lib_nil (x : V) : lib x (nil : C) = nil := by
+  rw [← test_top, lib_test]
+  exact congrArg _ (libS_univ x)
 
-end Guar
+/-- A part free of `x` passes through liberation. -/
+theorem lib_inf_free (x : V) (c : C) {d : C} (hd : lib x d = d) :
+    lib x (c ⊓ d) = lib x c ⊓ d := by
+  rw [← hd, lib_inf, hd]
+
+theorem lib_par_free (x : V) (c : C) {d : C} (hd : lib x d = d) :
+    lib x (c ∥ d) = lib x c ∥ d := by
+  rw [← hd, lib_par, hd]
+
+theorem lib_conj_free (x : V) (c : C) {d : C} (hd : lib x d = d) :
+    lib x (c ⋒ d) = lib x c ⋒ d := by
+  rw [← hd, lib_conj, hd]
+
+theorem lib_free_lib (x : V) (c : C) : lib x (lib x c) = lib x c := lib_idem x c
+
+/-- A command is free of `x` when liberating `x` leaves it unchanged. -/
+def Free (x : V) (c : C) : Prop := lib x c = c
+
+theorem Free.of_lib (x : V) (c : C) : Free x (lib x c) := lib_idem x c
+
+theorem Free.inf {x : V} {c d : C} (hc : Free x c) (hd : Free x d) : Free x (c ⊓ d) := by
+  unfold Free at *
+  rw [lib_inf_free x c hd, hc]
+
+theorem Free.par {x : V} {c d : C} (hc : Free x c) (hd : Free x d) : Free x (c ∥ d) := by
+  unfold Free at *
+  rw [lib_par_free x c hd, hc]
+
+theorem Free.conj {x : V} {c d : C} (hc : Free x c) (hd : Free x d) : Free x (c ⋒ d) := by
+  unfold Free at *
+  rw [lib_conj_free x c hd, hc]
+
+theorem Free.sup {x : V} {c d : C} (hc : Free x c) (hd : Free x d) : Free x (c ⊔ d) := by
+  unfold Free at *
+  rw [lib_sup, hc, hd]
+
+theorem Free.lib {x : V} (y : V) {c : C} (hc : Free x c) : Free x (lib y c) := by
+  unfold Free at *
+  rw [lib_comm, hc]
+
+end Liberation
+
+namespace LiberationStages
+
+open Liberation
+
+variable {C : Type*} {α : Type u} {V : Type v} [RelyGuaranteeAlgebra C] [Tests C (Set α)]
+  [SyncSteps C α] [Vars α V] [LiberationStages C α V]
+
+theorem first_sup (x : V) (c d : C) : first x (c ⊔ d) = first x c ⊔ first x d := by
+  rw [← sSup_pair, first_sSup, iSup_pair]
+
+theorem last_sup (x : V) (c d : C) : last x (c ⊔ d) = last x c ⊔ last x d := by
+  rw [← sSup_pair, last_sSup, iSup_pair]
+
+@[gcongr] theorem first_mono (x : V) {c d : C} (h : c ≤ d) : first x c ≤ first x d := by
+  have e := first_sup x c d
+  rw [sup_eq_right.mpr h] at e
+  rw [e]
+  exact le_sup_left
+
+@[gcongr] theorem last_mono (x : V) {c d : C} (h : c ≤ d) : last x c ≤ last x d := by
+  have e := last_sup x c d
+  rw [sup_eq_right.mpr h] at e
+  rw [e]
+  exact le_sup_left
+
+/-- Liberating every state absorbs liberating the first. -/
+theorem lib_first_self (x : V) (c : C) : lib x (first x c) = lib x c :=
+  le_antisymm ((lib_mono x (first_le_lib x c)).trans (lib_idem x c).le)
+    (lib_mono x (le_first x c))
+
+theorem lib_last_self (x : V) (c : C) : lib x (last x c) = lib x c :=
+  le_antisymm ((lib_mono x (last_le_lib x c)).trans (lib_idem x c).le)
+    (lib_mono x (le_last x c))
+
+/-- The sequential laws together: liberating the junction at either side is the same. -/
+theorem lib_seq_first_eq_last (x : V) (c d : C) :
+    lib x (c ⨾ first x d) = lib x (last x c ⨾ d) := by
+  rw [lib_seq_first, lib_last_seq]
+
+/-- Liberation of a sequence lies within the sequence of liberations. -/
+theorem lib_seq_le (x : V) (c d : C) : lib x (c ⨾ d) ≤ lib x c ⨾ lib x d := by
+  rw [← lib_seq_first]
+  exact lib_mono x (seq_mono_right _ (le_first x d))
+
+/-- And so does a sequence with a liberation on the right. -/
+theorem lib_seq_lib (x : V) (c d : C) : lib x (c ⨾ lib x d) = lib x c ⨾ lib x d := by
+  refine le_antisymm ((lib_seq_le x c (lib x d)).trans (by rw [lib_idem])) ?_
+  rw [← lib_seq_first]
+  exact lib_mono x (seq_mono_right _ (first_le_lib x d))
+
+theorem lib_lib_seq (x : V) (c d : C) : lib x (lib x c ⨾ d) = lib x c ⨾ lib x d := by
+  refine le_antisymm ((lib_seq_le x (lib x c) d).trans (by rw [lib_idem])) ?_
+  rw [← lib_last_seq]
+  exact lib_mono x (seq_mono_left (last_le_lib x c) _)
+
+theorem Free.seq {x : V} {c d : C} (hc : Free x c) (hd : Free x d) : Free x (c ⨾ d) := by
+  unfold Free at *
+  rw [← hd, lib_seq_lib, hd, hc]
+
+end LiberationStages
 
 end RGAlgebra

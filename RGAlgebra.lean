@@ -16,10 +16,8 @@ import RGAlgebra.RGSpec
 import RGAlgebra.Iteration
 import RGAlgebra.Sync
 import RGAlgebra.Liberation
-import RGAlgebra.LibSpec
 import RGAlgebra.AtomicSteps
 import RGAlgebra.GuarPar
-import RGAlgebra.LibShapes
 import RGAlgebra.IterSync
 import RGAlgebra.Assert
 import RGAlgebra.Termination
@@ -39,6 +37,8 @@ import RGAlgebra.PartialWp
 import RGAlgebra.FamilyTriple
 import RGAlgebra.Within
 import RGAlgebra.GuarSeq
+import RGAlgebra.LocalVar
+import RGAlgebra.LocalRefine
 import RGAlgebra.Presheaf.Basic
 import RGAlgebra.Presheaf.DataRef
 import RGAlgebra.Presheaf.Keep
@@ -46,6 +46,7 @@ import RGAlgebra.Presheaf.Subsystems
 import RGAlgebra.Presheaf.CoupledRef
 import RGAlgebra.Presheaf.DataReif
 import RGAlgebra.Presheaf.DataReifEnv
+import RGAlgebra.Presheaf.Liberation
 import RGAlgebra.RGSpecAttr
 import RGAlgebra.Contracts
 import RGAlgebra.RGVCGen

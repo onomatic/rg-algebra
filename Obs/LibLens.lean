@@ -1,6 +1,6 @@
 import Obs.Liberation
 import Obs.IndexedObs
-import Optics.Lens
+import RGAlgebra.Liberation
 
 /-!
 # Liberating a variable of any state type
@@ -40,30 +40,10 @@ orders havoc both variables in each state, through the pullback of the two havoc
 namespace Obs
 
 open Set Optics IndexedObs
+open RGAlgebra (lensSetoid Rest rest_eq_iff rest_set)
 
 variable {P : Type → Type → Type*} [∀ S L, SeqObs S (P S L)] [IndexedObs P]
   {L : Type} {σ a b : Type}
-
-/-! ### The rest of a state -/
-
-/-- Two states have the same rest when the second is the first with the variable set. -/
-def lensSetoid (l : LawfulLens σ a) : Setoid σ where
-  r s t := l.set s (l.get t) = t
-  iseqv := by
-    refine ⟨l.set_get, fun {s t} h => ?_, fun {s t u} h₁ h₂ => ?_⟩
-    · rw [← h, l.set_set, l.set_get]
-    · rw [← h₂, ← h₁, l.set_set, l.get_set]
-
-/-- The rest of a state: the state up to the variable. -/
-abbrev Rest (l : LawfulLens σ a) : Type := Quotient (lensSetoid l)
-
-theorem rest_eq_iff {l : LawfulLens σ a} {s t : σ} :
-    (Quotient.mk _ s : Rest l) = Quotient.mk _ t ↔ l.set s (l.get t) = t :=
-  Quotient.eq
-
-theorem rest_set (l : LawfulLens σ a) (s : σ) (v : a) :
-    (Quotient.mk _ (l.set s v) : Rest l) = Quotient.mk _ s :=
-  rest_eq_iff.mpr (by rw [l.set_set, l.set_get])
 
 theorem set_surjective (l : LawfulLens σ a) :
     Function.Surjective fun p : σ × a => l.set p.1 p.2 :=

@@ -10,6 +10,10 @@ subsets) named below have been merged into one, `RGAlgebra.Presheaf`, along ever
 with its laws grouped by the maps they hold along; pulling back and pushing forward no longer
 take a proof that the map is onto. The `Obs` instance is `Obs.Cmd.instPresheaf`.
 
+Liberation is now an axiomatic structure of the algebra, and data refinement has two routes:
+local variable blocks over one state, and pull and push across state types (this note's route
+2). `docs/Liberation.md` compares them. Option A below became the first route.
+
 ## Goal
 
 A concrete program over concrete state refines an abstract one over abstract state, under a

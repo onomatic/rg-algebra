@@ -1,38 +1,30 @@
-import RGAlgebra.Liberation
-import RGAlgebra.LibSpec
+import RGAlgebra.Sync
 import RGAlgebra.AtomicSteps
 
 /-!
-# Running a havoc thread alongside: probes
+# Guarantees, and running one alongside
 
-`RGAlgebra.Liberation` computes liberation as `P ∥ L c`, with `L` left adjoint to `P ∥ ·`
-relative to a class of remainders. Here `P = guar H` (say, `H` the steps that change only `x`),
-and `P ∥ ·` is computed in the algebra itself, step by step, from `par_sync`:
+A guarantee `guar H` never aborts: it stops, or takes an `H`-step and continues
+(`guar_unfold`). It is closed under sequencing (`guar_seq_guar`), and contains environment
+steps of any kind and program steps within `H`, so a step padded with environment steps
+(`piece_le_guar`).
 
-* `P ∥ (atom g r ⨾ c) = atom (g ∪ (H ∩ r)) r ⨾ (P ∥ c)`: an environment step in `H` may become
-  `P`'s, so a program step of the whole (`guar_par_atom`); nothing else changes;
-* tests pass through untouched (`guar_par_test`), and `P ∥ nil = nil`.
+Running it alongside, `guar H ∥ ·` is computed in the algebra itself, step by step, from
+`par_sync`:
 
-So `P ∥ ·` never blurs a test on `x`, nor turns a program step into an environment one. All the
-blurring a liberation needs must come from the choice of remainders, not from `∥`.
+* `guar H ∥ (atom g r ⨾ c) = atom (g ∪ (H ∩ r)) r ⨾ (guar H ∥ c)`: an environment step in `H`
+  may become a program step of the whole (`guar_par_atom`); nothing else changes;
+* tests pass through untouched (`guar_par_test`), and `guar H ∥ nil = nil`.
 
-The least choice is the commands `P` already absorbs, `P ∥ a = a`. On these `P ∥ ·` is the
-identity, so it preserves every meet, and the adjunction exists with no hypotheses
-(`relAdj_absorb`): `L = P ∥ ·`. But the result is not a liberation. It adds interference by
-`P` and nothing else, and it fails the cylindric law (20) (`not_isLiberation_guar_par`). The
-witness is the algebraic form of `SepRG.ParLiberation.par_not_inf`: an environment step in `H`
-and a program step in `H` have no meet, yet alongside `P` both contain the program step
-(`guar_par_inf`).
+So `guar H ∥ ·` never blurs a test, nor turns a program step into an environment one: it is not
+a liberation (`RGAlgebraArchive.GuarParLib`).
 
 ## Main results
 
-* `guar_unfold`, `guar_par_nil`, `guar_par_atom`, `guar_par_test`, `guar_par_bot` : `P ∥ ·`
-  step by step.
-* `guar_par_guar` : `P ∥ P = P`.
-* `relAdj_absorb` : for any `P` with `skip ≤ P` and `P ∥ P ≤ P`, `P ∥ ·` is its own relative
-  left adjoint on the commands it absorbs.
-* `guar_par_inf` : `P ∥ ·` does not preserve the meet of `ε H'` and `π H'`.
-* `not_isLiberation_guar_par` : so `guar H ∥ ·` fails law (20), when `H` is nonempty.
+* `guar_unfold`, `guar_seq_guar`, `iter_env_le_guar`, `step_le_guar`, `piece_le_guar`.
+* `guar_par_nil`, `guar_par_atom`, `guar_par_test`, `guar_par_bot`, `guar_par_env`,
+  `guar_par_step` : `guar H ∥ ·` step by step.
+* `guar_par_guar` : `guar H ∥ guar H = guar H`.
 -/
 
 namespace RGAlgebra
@@ -79,24 +71,6 @@ theorem guar_par_guar (H : Set (α × α)) : (guar H : C) ∥ guar H = guar H :=
   · calc (guar H : C) = guar H ∥ skip := (par_skip _).symm
       _ ≤ guar H ∥ guar H := par_mono_right _ (skip_le_rgSpec _ _)
 
-/-! ### The commands `P` absorbs -/
-
-/-- On the commands it absorbs, `P ∥ ·` is the identity, so it is its own relative left
-adjoint there. -/
-theorem relAdj_absorb {P : C} (hskip : skip ≤ P) (hPP : P ∥ P ≤ P) :
-    RelAdj P (fun a => P ∥ a = a) (P ∥ ·) := by
-  have hle : ∀ c : C, c ≤ P ∥ c := fun c =>
-    calc c = skip ∥ c := (skip_par c).symm
-      _ ≤ P ∥ c := par_mono hskip le_rfl
-  refine ⟨fun c => ?_, fun c a ha => ⟨fun h => ?_, fun h => ?_⟩⟩
-  · rw [← par_assoc]
-    exact le_antisymm (par_mono hPP le_rfl) (par_mono (hle P) le_rfl)
-  · exact (hle c).trans (h.trans (hle a))
-  · rw [ha] at h
-    exact (par_mono_right P h).trans ha.le
-
-/-! ### Not a liberation -/
-
 /-- An environment step in `H` alongside `P` may be either. -/
 theorem guar_par_env {H H' : Set (α × α)} (hH : H' ⊆ H) : (guar H ∥ ε H' : C) = atom H' H' := by
   rw [← seq_nil (ε H'), ← atom_empty, guar_par_atom, guar_par_nil, seq_nil,
@@ -107,28 +81,40 @@ theorem guar_par_step (H H' : Set (α × α)) : (guar H ∥ π H' : C) = π H' :
   conv_lhs => rw [← seq_nil (π H'), ← atom_step, guar_par_atom, guar_par_nil, seq_nil,
     Set.inter_empty, Set.union_empty, atom_step]
 
-section Atomic
+/-! ### Padded pieces lie within the havoc thread -/
 
-variable [AtomicSteps C α] {H H' : Set (α × α)}
+section Guar
 
-/-- `P ∥ ·` does not preserve meets: an environment and a program step in `H` have no meet,
-yet alongside `P` both contain the program step. -/
-theorem guar_par_inf (hH : H' ⊆ H) :
-    (guar H ∥ ε H' : C) ⊓ guar H ∥ π H' = π H' ∧ (guar H ∥ (ε H' ⊓ π H') : C) = ⊥ := by
-  refine ⟨?_, ?_⟩
-  · rw [guar_par_env hH, guar_par_step, ← atom_step, AtomicSteps.atom_inf, Set.inter_self,
-      Set.inter_empty]
-  · rw [inf_comm, step_inf_env, guar_par_bot]
+open Steps SyncSteps
 
-/-- So running `guar H` alongside is not a liberation: it fails the cylindric law (20). -/
-theorem not_isLiberation_guar_par (hne : H.Nonempty) :
-    ¬ IsLiberation (fun c : C => guar H ∥ c) := by
-  intro hE
-  have h := hE.lib_inf (ε H) (π H)
-  rw [guar_par_step, (guar_par_inf le_rfl).2, guar_par_env le_rfl, ← atom_step,
-    AtomicSteps.atom_inf, Set.inter_self, Set.inter_empty, atom_step] at h
-  exact hne.ne_empty (step_eq_bot_iff.mp h.symm)
+variable {H a e : Set (α × α)}
 
-end Atomic
+/-- The havoc thread is closed under sequencing. -/
+theorem guar_seq_guar (H : Set (α × α)) : (guar H : C) ⨾ guar H ≤ guar H := rgSpec_seq _ _
+
+/-- Environment steps of any kind are within a guarantee. -/
+theorem iter_env_le_guar (e H : Set (α × α)) : (iter (ε e) : C) ≤ guar H := by
+  refine le_rgSpec ?_
+  conv_lhs => rw [iter_unfold]
+  refine sup_le (le_sup_of_le_left le_sup_left) (le_sup_of_le_left (le_sup_of_le_right ?_))
+  exact seq_mono_left ((env_mono (Set.subset_univ e)).trans le_sup_right) _
+
+/-- A program step within `H` is within `guar H`. -/
+theorem step_le_guar (h : a ⊆ H) : (π a : C) ≤ guar H := by
+  calc (π a : C) = π a ⨾ nil := (seq_nil _).symm
+    _ ≤ atom H Set.univ ⨾ guar H :=
+        seq_mono (le_sup_of_le_left (step_mono h)) (nil_le_rgSpec _ _)
+    _ ≤ guar H := by
+        conv_rhs => rw [guar, rgSpec_unfold]
+        exact le_sup_of_le_left le_sup_right
+
+/-- A piece padded with environment steps is within `guar H` when its step is. -/
+theorem piece_le_guar (e : Set (α × α)) (h : a ⊆ H) :
+    (iter (ε e) ⨾ π a ⨾ iter (ε e) : C) ≤ guar H :=
+  (seq_mono (seq_mono (iter_env_le_guar e H) (step_le_guar h)) (iter_env_le_guar e H)).trans
+    ((seq_mono_left (guar_seq_guar H) _).trans (guar_seq_guar H))
+
+end Guar
+
 
 end RGAlgebra
