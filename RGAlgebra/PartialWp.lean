@@ -333,6 +333,14 @@ theorem test_seq_rgp_le_restrict {S : Set α} {r g r' g' q : Set (α × α)}
   (test_seq_conj_le _ _ _).trans (conj_mono (test_seq_rgSpec_le hS hr hg)
     ((seq_mono_left (test_le_nil _) _).trans (nil_seq _).le))
 
+/-- From a phase `S` that its rely and guarantee keep, a partial specification restricted to `S`
+meets one whose rely and guarantee agree with its own on steps from `S`, and ends in `S`. -/
+theorem test_seq_rgp_le_phase {S : Set α} {r g r' g' : Set (α × α)} (hS : Stable S (r' ∪ g'))
+    (hr : ∀ x ∈ r, x.1 ∈ S → x ∈ r') (hg : ∀ x ∈ g', x.1 ∈ S → x ∈ g) (q : Set (α × α)) :
+    (τ S : C) ⨾ rgp r' g' q ≤ rgp r g ({p | p.1 ∈ S → p.2 ∈ S} ∩ q) :=
+  (seq_mono_right _ (rgp_trading q)).trans ((test_seq_rgp_le_restrict hS hr hg).trans
+    (rgp_mono fun _ hp => ⟨fun h => hS.relRTC hp.1 h, hp.2⟩))
+
 namespace Comp
 
 variable {β γ : Type}
@@ -464,6 +472,29 @@ theorem le_wp_while_partial {f : Unit → γ → Comp C (ForInStep γ)} (S : γ 
     refine le_iSup_of_le c₀ ?_
     calc (rgSpec r g : C) ⨾ ⊥ = rgSpec r g ⨾ ⊥ ⨾ ⊥ := by rw [SeqAlgebra.seq_assoc, magic_seq]
       _ ≤ rgp r g (R b c₀) ⨾ ⊥ := seq_mono_left (rgSpec_seq_bot_le_rgp _) _
+
+/-- A partial specification leaf, used from a phase `S` that its rely and guarantee keep, under
+partial specifications whose rely and guarantee agree with its own on steps from `S`: the state
+is in `S` before it, and the leaf ends in `S`. A critical section proved with no interference,
+say, used where the thread holds the lock. -/
+theorem le_wp_spec_rgp_phase [Nonempty β] {S : Set α} {r g r' g' : Set (α × α)}
+    {t q : β → Set (α × α)} {s : Bool} (hS : Stable S (r' ∪ g'))
+    (hr : ∀ x ∈ r, x.1 ∈ S → x ∈ r') (hg : ∀ x ∈ g', x.1 ∈ S → x ∈ g) :
+    (rgpFamily : RGFamily C α).spec s r g {x | (∀ b, x ∈ relResid (q b)
+        (relRTC (r ∪ g) ∩ ({p | p.1 ∈ S → p.2 ∈ S} ∩ t b))) ∧ x.2 ∈ S} ≤
+      Comp.wp (Comp.spec fun b => (rgp r' g' (t b) : C)) fun b => rgpFamily.spec s r g (q b) :=
+  rgpFamily.le_wp_spec_phase fun b => test_seq_rgp_le_phase hS hr hg (t b)
+
+/-- A total specification leaf, used from a phase, under partial specifications: as
+`le_wp_spec_rgp_phase`, a total specification being a partial one. -/
+theorem le_wp_spec_rgt_rgp_phase [Nonempty β] {S : Set α} {r g r' g' : Set (α × α)}
+    {t q : β → Set (α × α)} {s : Bool} (hS : Stable S (r' ∪ g'))
+    (hr : ∀ x ∈ r, x.1 ∈ S → x ∈ r') (hg : ∀ x ∈ g', x.1 ∈ S → x ∈ g) :
+    (rgpFamily : RGFamily C α).spec s r g {x | (∀ b, x ∈ relResid (q b)
+        (relRTC (r ∪ g) ∩ ({p | p.1 ∈ S → p.2 ∈ S} ∩ t b))) ∧ x.2 ∈ S} ≤
+      Comp.wp (Comp.spec fun b => (rgt r' g' (t b) : C)) fun b => rgpFamily.spec s r g (q b) :=
+  rgpFamily.le_wp_spec_phase fun b =>
+    (seq_mono_right _ (rgt_le_rgp _ _ _)).trans (test_seq_rgp_le_phase hS hr hg (t b))
 
 end RGFamily
 

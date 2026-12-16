@@ -343,6 +343,25 @@ theorem _root_.RGAlgebra.test_seq_rgt_le_restrict [InfiniteSync C α] {S : Set �
   exact (test_seq_conj_le _ _ _).trans (conj_mono (test_seq_rgSpec_le hS hr hg)
     ((seq_mono_left (test_le_nil _) _).trans (nil_seq _).le))
 
+/-- A partial specification of a union is the join of the parts'. -/
+theorem _root_.RGAlgebra.rgp_iUnion {ι : Sort*} [Nonempty ι] (r g : Set (α × α))
+    (q : ι → Set (α × α)) : (rgp r g (⋃ i, q i) : C) = ⨆ i, rgp r g (q i) := by
+  simp only [rgp, pspec, relSpec_iUnion, conj_iSup]
+
+/-- A partial triple gives a partial precondition: from where its precondition holds, and every
+result its postcondition allows is related as asked (`rgt_le_wp_of_rgTriple`, partially). -/
+theorem rgp_le_wp_of_rgpTriple [Nonempty β] {m : Comp C β} {q' : β → Set α}
+    {q : β → Set (α × α)} {D : Set (α × α)} (ht : RGPTriple r g p m q')
+    (hD : ∀ x ∈ D, x.2 ∈ p ∧ ∀ b y, y ∈ q' b → (x.1, y) ∈ q b) :
+    (rgp r g D : C) ≤ wp m fun b => rgp r g (q b) := by
+  rw [← rgp_seq_test_eq (q := D) (p := p) fun x hx => (hD x hx).1]
+  refine le_wp_iff.mpr ?_
+  rw [← seqL_seqL]
+  refine (seqL_mono_right _ ht).trans (le_wp_iff.mp (le_wp_spec fun b => ?_))
+  refine (rgp_seq _ _).trans (rgp_mono ?_)
+  rintro ⟨x₁, z⟩ ⟨y, hy, hz⟩
+  exact (hD (x₁, y) hy).2 b z hz
+
 /-- A total triple run inside `S`, which its rely and guarantee keep, holds under any rely and
 guarantee agreeing with its own on steps from `S` (`RGPTriple.restrict`, totally). -/
 theorem RGTriple.restrict [InfiniteSync C α] [Nonempty β] {S : Set α} {r g r' g' : Set (α × α)}
@@ -359,5 +378,28 @@ theorem RGTriple.restrict [InfiniteSync C α] [Nonempty β] {S : Set α} {r g r'
   exact spec_mono fun _ => test_seq_rgt_le_restrict hS hr hg
 
 end Comp
+
+/-- From a phase `S` that its rely and guarantee keep, a total specification restricted to `S`
+meets one whose rely and guarantee agree with its own on steps from `S`, and ends in `S`. -/
+theorem test_seq_rgt_le_phase [InfiniteSync C α] {S : Set α} {r' g' : Set (α × α)}
+    (hS : Stable S (r' ∪ g')) (hr : ∀ x ∈ r, x.1 ∈ S → x ∈ r') (hg : ∀ x ∈ g', x.1 ∈ S → x ∈ g)
+    (q : Set (α × α)) : (τ S : C) ⨾ rgt r' g' q ≤ rgt r g ({p | p.1 ∈ S → p.2 ∈ S} ∩ q) :=
+  (seq_mono_right _ (rgt_trading _ _ _).le).trans ((test_seq_rgt_le_restrict hS hr hg).trans
+    (rgt_mono fun _ hp => ⟨fun h => hS.relRTC hp.1 h, hp.2⟩))
+
+namespace RGFamily
+
+/-- A total specification leaf, used from a phase `S` that its rely and guarantee keep, under
+any family whose rely and guarantee agree with its own on steps from `S`: the state is in `S`
+before it, and the leaf ends in `S`. -/
+theorem le_wp_spec_rgt_phase [InfiniteSync C α] (F : RGFamily C α) {β : Type} [Nonempty β]
+    {S : Set α} {r' g' : Set (α × α)} {t q : β → Set (α × α)} {s : Bool}
+    (hS : Stable S (r' ∪ g')) (hr : ∀ x ∈ r, x.1 ∈ S → x ∈ r') (hg : ∀ x ∈ g', x.1 ∈ S → x ∈ g) :
+    F.spec s r g {x | (∀ b, x ∈ relResid (q b)
+        (relRTC (r ∪ g) ∩ ({p | p.1 ∈ S → p.2 ∈ S} ∩ t b))) ∧ x.2 ∈ S} ≤
+      Comp.wp (Comp.spec fun b => (rgt r' g' (t b) : C)) fun b => F.spec s r g (q b) :=
+  F.le_wp_spec_phase fun b => (test_seq_rgt_le_phase hS hr hg (t b)).trans F.rgt_le
+
+end RGFamily
 
 end RGAlgebra

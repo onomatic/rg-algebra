@@ -90,6 +90,18 @@ theorem within_le_pspec (R : Set α) : (within R : C) ≤ pspec (relOn R) := by
     exact ((HTriple.test {s} R).conseq le_rfl h0).seq
       (HTriple.iter (htriple_atom fun _ _ h => h))
 
+/-- Runs staying in `R` end in it. -/
+theorem within_seq_test (R : Set α) : (within R : C) ⨾ τ R = within R := by
+  have hI : HTriple R (iter (atom (relOn R) (relOn R)) : C) R :=
+    HTriple.iter (htriple_atom fun x hx _ => by rcases hx with hx | hx <;> exact hx.2)
+  refine le_antisymm ((seq_mono_right _ (test_le_nil R)).trans (seq_nil _).le) ?_
+  unfold within
+  calc (τ R ⨾ iter (atom (relOn R) (relOn R)) : C)
+      = τ R ⨾ (τ R ⨾ iter (atom (relOn R) (relOn R))) := by
+        rw [← SeqAlgebra.seq_assoc, test_seq, inf_idem]
+    _ ≤ τ R ⨾ (iter (atom (relOn R) (relOn R)) ⨾ τ R) := seq_mono_right _ hI
+    _ = (τ R ⨾ iter (atom (relOn R) (relOn R))) ⨾ τ R := (SeqAlgebra.seq_assoc _ _ _).symm
+
 /-- A rely-guarantee specification beside atoms of `D` and `E` only meets its relations on
 them. -/
 theorem rgSpec_conj_iter_le {r g r' g' D E : Set (α × α)} (hg : g ∩ D ⊆ g') (hr : r' ∩ E ⊆ r) :

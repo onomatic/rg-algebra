@@ -99,7 +99,15 @@ otherwise left. A step that cannot be shown to keep to the guarantee from every 
 to keep to it only from the states it can be taken in, those the precondition allows after rely
 steps (Jones's rule, `RGFamily.le_wp_pstep_guarded`): the condition joins the precondition, and
 so the verification condition, and no `guar` goal is left for it. A guarantee may then depend
-on the state, as a lock's does: a thread writes the data only while it holds the lock. A program the tactic does not recognise is an error, naming it; `rg_wp`
+on the state, as a lock's does: a thread writes the data only while it holds the lock. Likewise
+a call whose specification's rely and guarantee cannot be shown to fit the context's from every
+state is made from a *phase*: a hypothesis `Stable S T`, or a lemma registered `@[rg_phase]`,
+whose steps `T` are the callee's rely and guarantee (`RGFamily.le_wp_spec_rgp_phase`,
+`le_wp_spec_rgt_rgp_phase`, `le_wp_spec_rgt_phase`). The state must be in `S` before the call,
+which joins the verification condition; the call ends in `S`; and the `rely` and `guar` goals ask
+the fit only on steps from `S`. A critical section proved with no interference, say, called where
+the thread holds the lock: concurrent separation logic's rule for it, applied by the tactic. A
+program the tactic does not recognise is an error, naming it; `rg_wp`
 reduces a goal `pre ≤ Comp.wp prog post` as far as it can and leaves the rest. The verification
 conditions are simplified: residuals through compositions and the identity are split and
 unfolded, conditional sets split, and trivial conditions closed. Variants are tried by
@@ -108,8 +116,8 @@ closed by a tactic given as `rg_vcgen with tac`, where it closes them.
 
 The goals left are named, for `case`: `vc` (the precondition holds initially), `step` (an
 iteration of a loop), `done` (finishing a `for` loop), `variant`, `guar` (a step or a leaf keeps
-to the guarantee), `rely` (a thread's rely admits the others), `pre` (an inclusion between
-preconditions), and `progress` (an iteration that continues takes a step).
+to the guarantee), `rely` (a thread's or a callee's rely admits the others), `pre` (an
+inclusion between preconditions), and `progress` (an iteration that continues takes a step).
 -/
 
 namespace RGAlgebra
@@ -381,7 +389,10 @@ def closeRfl (g : MVarId) : MetaM (List MVarId) := do
     let (_, g') ← g.intros
     for c in [``Set.Subset.rfl, ``Set.subset_univ, ``Set.empty_subset,
         ``diagonal_union_subset_self] do
-      if (← observing? (g'.apply (← mkConstWithFreshMVarLevels c))).isSome then return
+      -- Only if nothing is left: an `apply` that leaves the goal again has closed nothing.
+      let ok ← observing? do
+        unless (← g'.apply (← mkConstWithFreshMVarLevels c)).isEmpty do failure
+      if ok.isSome then return
     g'.refl
   return if closed.isSome then [] else [g]
 
@@ -599,6 +610,61 @@ def closeFlag (g : MVarId) : TacticM (List MVarId) := do
   return gs
 
 
+/-- Try `rg_side` on each side condition, returning those left. -/
+def trySides (gs : List MVarId) : TacticM (List MVarId) := do
+  let goals ← getGoals
+  let mut left := []
+  for h in gs do
+    setGoals [h]
+    evalTactic (← `(tactic| try rg_side))
+    left := left ++ (← getGoals)
+  setGoals goals
+  return left
+
+/-- The phases a call may be made from: hypotheses `Stable S T`, and registered lemmas
+(`@[rg_phase]`). -/
+def phases (g : MVarId) : MetaM (List Expr) := g.withContext do
+  let mut cs := []
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    if ← forallTelescope d.type fun _ t => return (← instantiateMVars t).isAppOf ``Stable then
+      cs := cs ++ [d.toExpr]
+  for c in ← labelled `rg_phase do
+    cs := cs ++ [← mkConstWithFreshMVarLevels c]
+  return cs
+
+/-- Close a premise `Stable S T` by a phase whose steps are `T`, every parameter of the phase
+fixed by them. -/
+def closeByPhase (h : MVarId) : MetaM Bool := h.withContext do
+  let ty ← instantiateMVars (← h.getType)
+  unless ty.isAppOf ``Stable do return false
+  for c in ← phases h do
+    let ok ← observing? do
+      let (args, _, pty) ← forallMetaTelescope (← inferType c)
+      -- The set may be a goal of its own, named by the rule's caller.
+      unless ← withAssignableSyntheticOpaque (isDefEq ty pty) do failure
+      for a in args do
+        unless ← a.mvarId!.isAssigned do failure
+      h.assign (mkAppN c args)
+    if ok.isSome then return true
+  return false
+
+/-- Apply a rule for a call from a phase: one of `rules`, its premise `Stable S T` by a phase
+(`closeByPhase`). Returns the rule's other premises. -/
+def applyPhase? (g : MVarId) (rules : List Expr) : MetaM (Option (List MVarId)) :=
+    g.withContext do
+  for rule in rules do
+    let r ← observing? do
+      let gs ← g.apply rule { newGoals := .nonDependentOnly }
+      let mut rest := []
+      let mut found := false
+      for h in gs do
+        if !found && (← closeByPhase h) then found := true else rest := rest ++ [h]
+      unless found do failure
+      return rest
+    if r.isSome then return r
+  return none
+
 mutual
 
 /-- Reduce `prog ≤ Comp.spec post` by computing a relational weakest precondition, leaving side
@@ -660,7 +726,8 @@ partial def ruleCore (ctx : Ctx) (g : MVarId) (prog : Expr) : TacticM (List MVar
     -- Name what is left: a rely to admit, or a guarantee to keep.
     for g in gs do
       let t ← g.getTag
-      g.setTag (if t.getString!.startsWith "hr" then `rely else `guar)
+      let last := match t.eraseMacroScopes with | .str _ s => s | _ => ""
+      g.setTag (if last.startsWith "hr" then `rely else `guar)
     return gs
   -- A step: kept to the guarantee from every state if that is shown here, otherwise from the
   -- states the precondition allows, the condition joining the precondition (Jones's rule).
@@ -824,9 +891,20 @@ partial def ruleCore (ctx : Ctx) (g : MVarId) (prog : Expr) : TacticM (List MVar
   | some ``Comp.read =>
     return (← tryApply g ``RGFamily.le_wp_read).getD [g]
   | some ``Comp.spec =>
-    -- A leaf `rgt r' g'`, or of the context's family.
-    if let some gs ← tryApply g ``RGFamily.le_wp_spec_rgt_rg then return ← sides gs
-    if let some gs ← tryApply g ``RGFamily.le_wp_spec_rg then return ← sides gs
+    -- A leaf `rgt r' g'`, or of the context's family. Where its rely and guarantee are not
+    -- shown to fit the context's from every state, from a phase they keep.
+    for rule in [``RGFamily.le_wp_spec_rgt_rg, ``RGFamily.le_wp_spec_rg] do
+      let saved ← saveState
+      let some gs ← tryApply g rule | continue
+      let left ← trySides (← sides gs)
+      if left.isEmpty then return []
+      let unconditional ← saveState
+      saved.restore
+      let rules ← [``RGFamily.le_wp_spec_rgp_phase, ``RGFamily.le_wp_spec_rgt_rgp_phase,
+        ``RGFamily.le_wp_spec_rgt_phase].mapM (mkConstWithFreshMVarLevels ·)
+      if let some gs ← applyPhase? g rules then return ← trySides (← sides gs)
+      unconditional.restore
+      return left
     return [g]
   | some ``Comp.seqL =>
     -- A specification leaf asserting a predicate first, as a loop with a state variant has.
@@ -1159,7 +1237,9 @@ syntax (name := rgVcgen) "rg_vcgen" (" [" term,* "]")? (" with " tacticSeq)? : t
     if opt.getNumArgs == 3 then (opt[1].getSepArgs.map (⟨·⟩)).toList else []
   let ctx : RGVCGen.Ctx := ⟨← IO.mkRef invs⟩
   let rest := (← getGoals).drop 1
+  -- Without the metadata a `have` before it leaves on the goal.
   let g ← getMainGoal
+  let g ← g.replaceTargetDefEq (← instantiateMVars (← g.getType)).consumeMData
   let t ← instantiateMVars (← g.getType)
   let gs ← RGVCGen.vcgenGoal ctx g
   -- No rule applied: say so, rather than leave the goal as it was.

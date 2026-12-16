@@ -17,7 +17,8 @@ spins forever, keeping to its guarantee.
 
 The critical section can also be proved on its own, with no interference, and placed under the
 lock by restricting its rely and guarantee to the states where the thread holds it
-(`Comp.RGPTriple.restrict`).
+(`Comp.RGPTriple.restrict`); or called by that specification inside `rg_vcgen`, from the phase
+where the thread holds the lock, which restricts them itself.
 -/
 
 open RGAlgebra SeqAlgebra RelyGuaranteeAlgebra
@@ -151,5 +152,51 @@ theorem bumpBoth_locked (w : Who) :
     exact (e hs).symm
   · rintro ⟨s, t⟩ (h : t.lock = s.lock) (hs : s.lock = some w)
     simp [LockGuar, LockRely, Inv, h, hs]
+
+/-! ### The critical section by its specification, inside `rg_vcgen`
+
+Called by a specification with no interference, the critical section's rely and guarantee fit
+the protocol only where the thread holds the lock. From that phase, a set they keep given as a
+hypothesis (`Stable`), `rg_vcgen` asks the lock held before the call, the rely and guarantee to
+fit on steps from there, and knows the lock still held after it
+(`RGFamily.le_wp_spec_rgt_rgp_phase`): the restriction rule, applied by the tactic. -/
+
+/-- The critical section, relationally: it bumps both counters and keeps the lock, with no
+interference. -/
+@[rg_spec] theorem bumpBoth_le :
+    (bumpBoth : Comp C Unit) ≤ Comp.spec fun _ => rgt (Set.diagonal Shared) KeepLock
+      {p | p.2.lock = p.1.lock ∧ p.2.x = p.1.x + 1 ∧ p.2.y = p.1.y + 1} := by
+  unfold bumpBoth
+  rg_vcgen with rg_auto [KeepLock]
+
+/-- The thread holds the lock. -/
+def Held (w : Who) : Set Shared := {s | s.lock = some w}
+
+/-- Changing nothing but the counters keeps the lock held. -/
+theorem held_stable (w : Who) : Stable (Held w) (Set.diagonal Shared ∪ KeepLock) := by
+  rintro ⟨s, t⟩ (h | h) (hs : s.lock = some w)
+  · exact (show s = t from h) ▸ hs
+  · exact (show t.lock = s.lock from h).trans hs
+
+/-- A thread calling the critical section. -/
+noncomputable def workerCall (w : Who) : Comp C Unit := do
+  repeat
+    if ← tryLock w then break
+  bumpBoth
+  Comp.atomic fun s => ((), { s with lock := none })
+
+/-- The thread in one `rg_vcgen` call, the critical section by its specification from where the
+thread holds the lock. -/
+theorem workerCall_spec (w : Who) :
+    Comp.RGPTriple (LockRely w) (LockGuar w) {s | Inv s ∧ s.lock ≠ some w}
+      (workerCall w : Comp C Unit) fun _ => {s | Inv s ∧ s.lock ≠ some w} := by
+  have := held_stable w
+  unfold workerCall tryLock
+  rg_vcgen [fun _ _ => rgp (LockRely w) (LockGuar w)
+    {p | Inv p.1 ∧ p.1.lock ≠ some w → p.2.lock = some w ∧ p.2.x = p.2.y}]
+  all_goals
+    simp only [LockRely, LockGuar, Inv, Held, KeepLock, Set.mem_ofPred_eq, SetRel.mem_comp,
+      Prod.mk.injEq] at *
+    grind [Who.other_ne]
 
 end LockExample

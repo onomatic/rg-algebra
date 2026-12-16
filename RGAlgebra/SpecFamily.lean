@@ -182,6 +182,25 @@ theorem le_wp_spec_rg [Nonempty β] {r' g' : Set (α × α)} {t q : β → Set (
       Comp.wp (Comp.spec fun b => F.spec false r' g' (t b)) fun b => F.spec s r g (q b) :=
   F.le_wp_spec_traded fun _ => (F.mono_rg hr hg).trans F.trading
 
+/-- A specification leaf used from a phase `S`: a set of states from which the leaf, restricted
+to `S`, meets the context's member and ends in `S` (`hL`), as when its rely and guarantee keep `S`
+and agree with the context's on steps from `S`. The state must be in `S` before it. -/
+theorem le_wp_spec_phase [Nonempty β] {L : Set (α × α) → C} {S : Set α} {t q : β → Set (α × α)}
+    {s : Bool}
+    (hL : ∀ b, (τ S : C) ⨾ L (t b) ≤ F.spec false r g ({p | p.1 ∈ S → p.2 ∈ S} ∩ t b)) :
+    F.spec s r g {x | (∀ b, x ∈ relResid (q b)
+        (relRTC (r ∪ g) ∩ ({p | p.1 ∈ S → p.2 ∈ S} ∩ t b))) ∧ x.2 ∈ S} ≤
+      Comp.wp (Comp.spec fun b => L (t b)) fun b => F.spec s r g (q b) :=
+  Comp.le_wp_spec fun b => by
+    set pre : Set (α × α) := {x | (∀ b, x ∈ relResid (q b)
+      (relRTC (r ∪ g) ∩ ({p | p.1 ∈ S → p.2 ∈ S} ∩ t b))) ∧ x.2 ∈ S}
+    have hS : ∀ x ∈ pre, x.2 ∈ S := fun _ hx => hx.2
+    rw [← F.seq_test (s := s) hS, SeqAlgebra.seq_assoc]
+    refine (seq_mono_right _ ((hL b).trans F.trading)).trans (F.seq_left.trans (F.mono id ?_))
+    have hq : pre ⊆ relResid (q b) (relRTC (r ∪ g) ∩ ({p | p.1 ∈ S → p.2 ∈ S} ∩ t b)) :=
+      fun _ hx => hx.1 b
+    exact (SetRel.comp_subset_comp_left hq).trans (relResid_comp_subset _ _)
+
 /-- A specification leaf that steps, below members with the flag asked for: residual through
 each result's relation, with the flag cleared. -/
 theorem le_wp_spec_step [Nonempty β] {P : β → C} {t q : β → Set (α × α)} {s : Bool}

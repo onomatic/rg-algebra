@@ -15,6 +15,12 @@ adjunction of `embed` and `pull`: one registry, in the same algebra.
 `∀ R, Comp.RGTriple r g (embed (P * R)) m fun b => embed (Q b * R)`. -/
 register_label_attr rg_spec
 
+/-- A phase: a lemma `Stable S T`, a set of states `S` kept by the steps `T`. Where a callee's rely
+and guarantee do not fit the caller's from every state, `rg_vcgen` uses its specification from
+a phase its rely and guarantee keep, asking them to fit only on steps from there, and the state
+to be in the phase before the call. A lock held by the thread, say. -/
+register_label_attr rg_phase
+
 /-- Rewrites taking a program in a monad over `Comp` down to `Comp`: the `run` lemmas of the
 monad transformers, and lifts. `rg_vcgen` applies them to a program it does not otherwise
 recognise. -/
