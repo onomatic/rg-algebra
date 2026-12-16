@@ -67,7 +67,7 @@ def ga : Set (AState × AState) := {x | x.1.n ≤ x.2.n}
 def qa : Set (AState × AState) := {x | x.2.n = x.1.n + 1 ∧ x.2.out = x.2.n}
 
 variable {K : Type → Type} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Tests (K σ) (Set σ)]
-  [∀ σ, SyncSteps (K σ) σ] [StateMaps K] [∀ σ, InfiniteSync (K σ) σ]
+  [∀ σ, SyncSteps (K σ) σ] [Presheaf K] [∀ σ, InfiniteSync (K σ) σ]
 
 /-- Started at zero, the concrete counter implements the abstract one, whatever the abstract
 rely. -/

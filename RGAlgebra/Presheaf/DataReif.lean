@@ -1,4 +1,4 @@
-import RGAlgebra.StateMaps
+import RGAlgebra.Presheaf.Basic
 import Optics.Lens
 
 /-!
@@ -18,7 +18,7 @@ rely. Their proof method is the theorem `Implements.of_coupling`: a coupling of 
 representations, kept at every step, gives the refinement. The coupling lives on the smallest
 state holding both, `U × γ × α`, with the observable part shared: each program is pulled up to
 it along its projection (`cOf`, `aOf`), and the result pushed back down to `U` along either,
-by the junction law (`StateMaps.push_seq_iter`).
+by the junction law (`Presheaf.push_seq_iter`).
 
 ## Main definitions
 
@@ -52,12 +52,12 @@ beside devices or under a caller that leaves observed state alone.
 
 namespace RGAlgebra
 
-open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps StateMaps Optics
+open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps Presheaf Optics
 
 universe u
 
 variable {K : Type → Type u} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Tests (K σ) (Set σ)]
-  [∀ σ, SyncSteps (K σ) σ] [StateMaps K]
+  [∀ σ, SyncSteps (K σ) σ] [Presheaf K]
 
 /-! ### Blocks -/
 
@@ -92,12 +92,12 @@ def hideEnv (v : LawfulLens σ U) : K σ := iter (atom Set.univ (obsOnly v))
 started in `init` and running `c`: its environment changes only the observable part, and the
 rest is hidden. -/
 def block [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) (c : K σ) : K U :=
-  push v.get (get_surjective v) (τ init ⨾ (c ⋒ hideEnv K v))
+  push v.get (τ init ⨾ (c ⋒ hideEnv K v))
 
 @[gcongr]
 theorem block_mono [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) {c d : K σ} (h : c ≤ d) :
     block v init c ≤ block v init d :=
-  push_mono _ _ (seq_mono_right _ (conj_mono h le_rfl))
+  push_mono _ (seq_mono_right _ (conj_mono h le_rfl))
 
 /-- The lens onto all of the state: nothing hidden. -/
 def wholeLens (σ : Type) : LawfulLens σ σ where
@@ -112,7 +112,7 @@ theorem block_id [Nonempty σ] (c : K σ) : block (wholeLens σ) Set.univ c = c 
   have hobs : obsOnly (wholeLens σ) = Set.univ := Set.eq_univ_of_forall fun _ => rfl
   rw [block, hideEnv, hobs, ← chaos_eq_iter, conj_chaos, ← Set.top_eq_univ, test_top,
     nil_seq]
-  exact push_id _ c
+  exact push_id c
 
 end Block
 
@@ -207,9 +207,9 @@ theorem Implements.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α)) 
     (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a) (hB : B ⊆ obsOnly vc)
     (hshape : τ ic ⨾ (mc ⋒ hideEnv K vc) ≤ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤))
     (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R)
-    (hint : pull (cOf vc) (cOf_surjective vc) (τ ic ⨾ (mc ⋒ hideEnv K vc)) ⋒
+    (hint : pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ hideEnv K vc)) ⋒
         coupledRun vc va R B (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ≤
-      pull (aOf va) (aOf_surjective va) (τ ia ⨾ (ma ⋒ hideEnv K va))) :
+      pull (aOf va) (τ ia ⨾ (ma ⋒ hideEnv K va))) :
     Implements vc ic mc va ia ma := by
   set Rp := cpl vc va R
   set Q0 := Rp ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia
@@ -255,7 +255,7 @@ theorem Implements.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α)) 
   have htQ : (τ Q0 ⨾ τ Rp : K (U × γ × α)) = τ Q0 := by
     rw [test_seq, inf_eq_left.mpr fun p hp => hp.1.1]
   -- 1. The concrete block lifts to coupled runs.
-  have hstart : (τ ic : K γ) ≤ push (cOf vc) hpc (τ Q0) := by
+  have hstart : (τ ic : K γ) ≤ push (cOf (α := α) vc) (τ Q0) := by
     refine (test_mono fun c hc => ?_).trans (test_image_le _ hpc Q0)
     obtain ⟨a, ha, hca, hg⟩ := hinit c hc
     have hc' : cOf vc ((vc.get c, c, a) : U × γ × α) = c := vc.set_get c
@@ -272,34 +272,34 @@ theorem Implements.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α)) 
     · change aOf va _ ∈ ia
       rw [ha']
       exact ha
-  have hlift : X ≤ push (cOf vc) hpc (coupledRun vc va R B Q0) := by
+  have hlift : X ≤ push (cOf (α := α) vc) (coupledRun vc va R B Q0) := by
     have h := push_seq_iter_abort_le (cOf vc) hpc Rp hlift_prog hlift_env hlift_ab
       (τ Q0 : K (U × γ × α))
     rw [htQ] at h
     calc X = τ ic ⨾ X := by rw [← SeqAlgebra.seq_assoc, test_seq, inf_idem]
-      _ ≤ push (cOf vc) hpc (τ Q0) ⨾ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤) :=
+      _ ≤ push (cOf (α := α) vc) (τ Q0) ⨾ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤) :=
           seq_mono hstart hshape
-      _ ≤ push (cOf vc) hpc (coupledRun vc va R B Q0) := h
+      _ ≤ push (cOf (α := α) vc) (coupledRun vc va R B Q0) := h
   -- 2. The coupled runs of the concrete block are the abstract block's.
-  have hfrob : X ≤ push (cOf vc) hpc (coupledRun vc va R B Q0 ⋒ pull (cOf vc) hpc X) := by
-    rw [push_conj_pull]
+  have hfrob : X ≤ push (cOf (α := α) vc) (coupledRun vc va R B Q0 ⋒ pull (cOf (α := α) vc) X) := by
+    rw [push_conj_pull _ hpc]
     calc X = X ⋒ X := (conj_idem X).symm
       _ ≤ _ := conj_mono hlift le_rfl
-  have hint' : push (aOf va) hpa (coupledRun vc va R B Q0 ⋒ pull (cOf vc) hpc X) ≤
+  have hint' : push (aOf va) (coupledRun vc va R B Q0 ⋒ pull (cOf (α := α) vc) X) ≤
       τ ia ⨾ (ma ⋒ hideEnv K va) := by
     rw [gc, conj_comm]
     exact hint
   -- 3. Pushed down to the observable part along either projection.
-  calc block vc ic mc = push vc.get (get_surjective vc) X := rfl
-    _ ≤ push vc.get (get_surjective vc)
-          (push (cOf vc) hpc (coupledRun vc va R B Q0 ⋒ pull (cOf vc) hpc X)) :=
-        push_mono _ _ hfrob
-    _ = push Prod.fst Prod.fst_surjective (coupledRun vc va R B Q0 ⋒ pull (cOf vc) hpc X) := by
-        rw [← push_comp, push_congr (get_comp_cOf vc)]
-    _ = push va.get (get_surjective va)
-          (push (aOf va) hpa (coupledRun vc va R B Q0 ⋒ pull (cOf vc) hpc X)) := by
-        rw [← push_comp, push_congr (get_comp_aOf va)]
-    _ ≤ block va ia ma := push_mono _ _ hint'
+  calc block vc ic mc = push vc.get X := rfl
+    _ ≤ push vc.get
+          (push (cOf (α := α) vc) (coupledRun vc va R B Q0 ⋒ pull (cOf (α := α) vc) X)) :=
+        push_mono _ hfrob
+    _ = push Prod.fst (coupledRun vc va R B Q0 ⋒ pull (cOf (α := α) vc) X) := by
+        rw [← push_comp, get_comp_cOf vc]
+    _ = push va.get
+          (push (aOf va) (coupledRun vc va R B Q0 ⋒ pull (cOf (α := α) vc) X)) := by
+        rw [← push_comp, get_comp_aOf va]
+    _ ≤ block va ia ma := push_mono _ hint'
 
 /-- A termination specification beside runs staying in `G` only meets its relation between
 states of `G`. -/
@@ -371,10 +371,10 @@ theorem Implements.of_rgt [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonemp
   refine Implements.of_coupling vc va R hR hinit Set.inter_subset_left hshape hgD ?_
   -- The pulled-up concrete block, kept coupled, is the pulled-up specification.
   set X : K γ := τ ic ⨾ (mc ⋒ Hc)
-  have hXr : pull (cOf vc) hpc X ≤ rgt (relPre (cOf vc) rc) (relPre (cOf vc) gc)
+  have hXr : pull (cOf (α := α) vc) X ≤ rgt (relPre (cOf vc) rc) (relPre (cOf vc) gc)
       (relPre (cOf vc) qc) := by
-    rw [← pull_rgt]
-    refine (pull (cOf vc) hpc).map_mono ?_
+    rw [← pull_rgt _ hpc]
+    refine (pull (cOf (α := α) vc)).map_mono ?_
     have hHc : Hc ≤ chaos := by
       rw [chaos_eq_iter]
       exact iter_mono (atom_mono le_rfl (Set.subset_univ _))
@@ -390,16 +390,16 @@ theorem Implements.of_rgt [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonemp
   have hrgtS : ∀ (r g q : Set ((U × γ × α) × (U × γ × α))),
       (rgt r g q : K (U × γ × α)) = rgSpec r g ⋒ tspec q := fun r g q => by
     rw [rgt, conj_comm (guar g), rely_conj_guar_eq]
-  have hXb : pull (cOf vc) hpc X ⋒ ⊥ = ⊥ := by
+  have hXb : pull (cOf (α := α) vc) X ⋒ ⊥ = ⊥ := by
     refine le_bot_iff.mp ((conj_mono (hXr.trans (?_ : _ ≤ Sc)) le_rfl).trans
       (rgSpec_conj_bot (relPre (cOf vc) rc) (relPre (cOf vc) gc)).le)
     rw [hrgtS]
     exact (conj_mono le_rfl ((tspec_le_pspec _).trans (pspec_le_chaos _))).trans
       (conj_chaos _).le
-  have hpullA : pull (aOf va) hpa (τ ia ⨾ (rgt ra ga qa ⋒ hideEnv K va)) =
+  have hpullA : pull (aOf va) (τ ia ⨾ (rgt ra ga qa ⋒ hideEnv K va)) =
       τ (aOf va ⁻¹' ia) ⨾ ((Sa ⋒ Ta) ⋒ Ha) := by
-    rw [(pull (aOf va) hpa).map_seq, pull_test, pull_conj, pull_rgt, hideEnv, pull_iter,
-      pull_atom, relPre_univ, hrgtS]
+    rw [(pull (aOf va)).map_seq, pull_test, pull_conj _ hpa, pull_rgt _ hpa, hideEnv,
+      pull_iter, pull_atom, relPre_univ, hrgtS]
   -- Coupled steps of the environment change only the observable part, on either side; where
   -- the abstract rely allows one, so does the concrete.
   have hEa : E ⊆ Ea := by
@@ -460,8 +460,8 @@ theorem Implements.of_rgt [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonemp
   have htQ : (τ Q0 ⨾ τ Rp : K (U × γ × α)) = τ Q0 := by
     rw [test_seq, inf_eq_left.mpr fun p hp => hp.1.1]
   rw [hpullA]
-  calc pull (cOf vc) hpc X ⋒ coupledRun vc va R B Q0
-      = τ Q0 ⨾ (pull (cOf vc) hpc X ⋒ I') := conj_test_seq hXb _ _
+  calc pull (cOf (α := α) vc) X ⋒ coupledRun vc va R B Q0
+      = τ Q0 ⨾ (pull (cOf (α := α) vc) X ⋒ I') := conj_test_seq hXb _ _
     _ ≤ τ Q0 ⨾ ((Sc ⋒ Tc) ⋒ I') := by rw [← hrgtS]; exact seq_mono_right _ (conj_mono hXr le_rfl)
     _ = τ Q0 ⨾ ((Sc ⋒ Tc) ⋒ (τ Rp ⨾ I')) := by
         rw [Tests.test_seq_conj Q0 (Sc ⋒ Tc) I', Tests.test_seq_conj Q0 (Sc ⋒ Tc) (τ Rp ⨾ I'),

@@ -1,17 +1,18 @@
-import Obs.StateMaps
+import Obs.Restate
 import Obs.Atomic
-import RGAlgebra.Invariant
+import RGAlgebra.Presheaf.Basic
 
 /-!
 # Commands along inclusions of subsets of states
 
-Commands over observations indexed by states are an instance of `RGAlgebra.SubsetMaps`
-(`Cmd.instSubsetMaps`): along the inclusion of a subset `R`, restricting is pulling back
-(`Cmd.pullMapHom`) and extending is pushing forward with magic added outside `R`
-(`Cmd.pushMap`). Most fields hold along any map of states and were proved as such: pulling back
-preserves `⨾`, `nil`, steps and tests (`Cmd.pullMap_seq`, `IndexedObs.pullMap_map_nil`,
-`Cmd.pullMap_stepCmd`, `Cmd.pullMap_test`) and `∥` (`Cmd.pullMap_par`), and Frobenius for `⋒`
-holds under a leading test for the image (`Cmd.pushMap_conj_pullMap_test_seq`).
+Commands over observations indexed by states, along the inclusion of a subset `R`: restricting
+is pulling back (`Cmd.pullMapHom`) and extending is pushing forward with magic added outside `R`
+(`Cmd.pushMap`). These are the laws `RGAlgebra.Presheaf` asks of every map and of inclusions;
+the instance itself is `Obs.Cmd.instPresheaf`. Most hold along any map of states and were proved
+as such: pulling back preserves `⨾`, `nil`, steps and tests (`Cmd.pullMap_seq`,
+`IndexedObs.pullMap_map_nil`, `Cmd.pullMap_stepCmd`, `Cmd.pullMap_test`) and `∥`
+(`Cmd.pullMap_par`), and Frobenius for `⋒` holds under a leading test for the image
+(`Cmd.pushMap_conj_pullMap_test_seq`).
 
 What is particular to inclusions is that a run staying in `R` lifts to a run of the subset
 (`Cmd.within_le_pushMap_chaos`). Map the states by a retraction onto `R`: back in `σ`, the run
@@ -25,13 +26,12 @@ induction against the observations that stay in `R` (`Cmd.stayCmd`).
 * `Cmd.pullMapHom` : pulling back along any map of states and labels is a map of command
   algebras.
 * `Cmd.within_le_pushMap_chaos` : a run staying in `R` lifts to a run of `R`.
-* `Cmd.instSubsetMaps` : commands along inclusions of subsets of states.
 -/
 
 namespace Obs
 
 open Set SeqObs Flagged IndexedObs StepObs
-open RGAlgebra (relOn SubsetMaps)
+open RGAlgebra (relOn)
 
 variable {P : Type → Type → Type*} [∀ S L, SeqObs S (P S L)] [IndexedObs P] [StepObs P]
 
@@ -233,24 +233,6 @@ theorem within_le_pushMap_chaos :
 
 end Lift
 
-/-- Commands over observations indexed by states, along inclusions of subsets of states:
-restrict and extend. -/
-noncomputable instance instSubsetMaps [CompleteSteps P] :
-    SubsetMaps (fun σ => Cmd (Flagged.fails (P σ Agent))) where
-  restrict R := pullMapHom (Subtype.val : R → _) id
-  extend R := pushMap (map (P := P) (Subtype.val : R → _) id)
-  gc _ c d := gc_pushMap_pullMap _ c d
-  restrict_step _ r := pullMap_stepCmd Subtype.val Agent.prog r
-  restrict_env _ r := pullMap_stepCmd Subtype.val Agent.env r
-  restrict_test _ p := pullMap_test Subtype.val p
-  restrict_par _ c d := pullMap_par Subtype.val c d
-  extend_conj_restrict R c d :=
-    pushMap_conj_pullMap_test_seq (prefixLift _ _) (range_incl (P := P) R Agent).ge c d
-  within_le_extend R := within_le_pushMap_chaos R
-
 end Cmd
-
-noncomputable example : SubsetMaps (fun σ => Cmd (Flagged.fails (Runs σ Agent))) :=
-  inferInstance
 
 end Obs

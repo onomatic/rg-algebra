@@ -1,15 +1,14 @@
 import Obs.Sync
 import Obs.PullHom
 import Obs.PullPar
-import RGAlgebra.StateMaps
+import RGAlgebra.Presheaf.Basic
 
 /-!
-# Commands along maps of states
+# Commands along maps of states onto
 
-Commands over observations indexed by states, for each state type, with pulling back and pushing
-forward along maps of states onto (`IndexedObs.restate`), are an instance of
-`RGAlgebra.StateMaps` (`Cmd.instStateMaps`). This justifies the data refinement statement of
-`RGAlgebra.StateMaps` in the model.
+Commands over observations indexed by states, pulled back and pushed forward along maps of states
+onto (`IndexedObs.restate`), have the laws `RGAlgebra.Presheaf` asks of maps onto; the instance
+itself is `Obs.Cmd.instPresheaf`. This justifies data refinement in the model.
 
 Pulling back along a map of states relabels steps by the preimage of their relation
 (`Cmd.pull_restate_stepCmd`) and tests by the preimage of their predicate
@@ -28,13 +27,12 @@ the lift of a continuation can start where the lift of what came before ends: th
 * `Cmd.push_seq_lift_le` : the junction law, for any continuation that lifts one observation
   at a time; so for iterated steps (`Cmd.push_seq_iter_le`) and one step
   (`Cmd.push_seq_step_le`).
-* `Cmd.instStateMaps` : commands along maps of states.
 -/
 
 namespace Obs
 
 open Set SeqObs Flagged IndexedObs StepObs
-open RGAlgebra (relPre relOn relPre_univ StateMaps)
+open RGAlgebra (relPre relOn relPre_univ)
 
 variable {P : Type → Type → Type*} [∀ S L, SeqObs S (P S L)] [IndexedObs P] [StepObs P]
 
@@ -815,52 +813,6 @@ theorem push_seq_step_le (h : S → S') (hh : Function.Surjective h) {Q : Set S}
 
 end Lift
 
-/-- Commands over observations indexed by states, along maps of states onto: pull back and push
-forward. -/
-noncomputable instance instStateMaps [CompleteSteps P] :
-    StateMaps (fun σ => Cmd (Flagged.fails (P σ Agent))) where
-  pull h hh := pullHom h id (obj_surjective hh Agent)
-  push h hh := push (restate h hh Agent)
-  gc h hh c d := gc_push_pull (restate h hh Agent) c d
-  pull_step h hh r := pull_restate_stepCmd h hh Agent.prog r
-  pull_env h hh r := pull_restate_stepCmd h hh Agent.env r
-  pull_test h hh p := pull_restate_test h hh p
-  pull_conj _ hh c d := Cmd.pull_conj _ (resp_restate hh) (wlift_restate hh) c d
-  pull_skip h hh := pull_restate_skip h hh
-  pull_par h hh c d := pull_restate_par h hh c d
-  push_conj_pull _ hh c d := push_conj_pull (lifts_restate hh) c d
-  chaos_le_push_within h hh R hR := chaos_le_push_within h hh R hR
-  pull_id hh c := pull_restate_id hh c
-  pull_comp f g hf hg hgf c := pull_restate_comp f g hf hg hgf c
-  test_image_le h hh p := test_image_le_push h hh p
-  push_seq_top h hh c := push_restate_seq_top h hh c
-  push_seq_iter_le h hh Q g r g' r' hg hr c := by
-    change push (restate h hh Agent) (c ⨾ test Q) ⨾
-        RGAlgebra.iter (stepCmd Agent.prog g ⊔ stepCmd Agent.env r) ≤
-      push (restate h hh Agent) (c ⨾ test Q ⨾
-        RGAlgebra.iter (stepCmd Agent.prog g' ⊔ stepCmd Agent.env r'))
-    rw [atom_eq, atom_eq]
-    refine push_seq_iter_le h hh ?_ c
-    rintro s hs l t' (⟨rfl, hst⟩ | ⟨rfl, hst⟩)
-    · obtain ⟨t, htQ, rfl, ht⟩ := hg s hs t' hst
-      exact ⟨t, htQ, rfl, Or.inl ⟨rfl, ht⟩⟩
-    · obtain ⟨t, htQ, rfl, ht⟩ := hr s hs t' hst
-      exact ⟨t, htQ, rfl, Or.inr ⟨rfl, ht⟩⟩
-  push_seq_atom_le h hh Q g r g' r' hg hr c := by
-    change push (restate h hh Agent) (c ⨾ test Q) ⨾
-        (stepCmd Agent.prog g ⊔ stepCmd Agent.env r) ≤
-      push (restate h hh Agent) (c ⨾ test Q ⨾ (stepCmd Agent.prog g' ⊔ stepCmd Agent.env r'))
-    rw [atom_eq, atom_eq]
-    refine push_seq_step_le h hh ?_ c
-    rintro s hs l t' (⟨rfl, hst⟩ | ⟨rfl, hst⟩)
-    · obtain ⟨t, rfl, ht⟩ := hg s hs t' hst
-      exact ⟨t, rfl, Or.inl ⟨rfl, ht⟩⟩
-    · obtain ⟨t, rfl, ht⟩ := hr s hs t' hst
-      exact ⟨t, rfl, Or.inr ⟨rfl, ht⟩⟩
-
 end Cmd
-
-noncomputable example : StateMaps (fun σ => Cmd (Flagged.fails (Runs σ Agent))) :=
-  inferInstance
 
 end Obs

@@ -34,7 +34,7 @@ def addFst (k : ℕ) : Set ((ℕ × ℕ) × (ℕ × ℕ)) := {x | x.2.1 = x.1.1 
 def addSnd (k : ℕ) : Set ((ℕ × ℕ) × (ℕ × ℕ)) := {x | x.2.2 = x.1.2 + k}
 
 variable {K : Type → Type} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Tests (K σ) (Set σ)]
-  [∀ σ, SyncSteps (K σ) σ] [StateMaps K] [SubsetMaps K]
+  [∀ σ, SyncSteps (K σ) σ] [Presheaf K]
 
 /-- Each concrete thread refines its abstract thread. -/
 theorem fst_refines :

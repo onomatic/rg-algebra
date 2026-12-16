@@ -1,33 +1,37 @@
+import Obs.Atomic
 import Obs.ConjCut
 import Obs.RGA
-import RGAlgebra.GuarSeq
+import Obs.StepSub
 
 /-!
-# Iterated steps split over sequential composition
+# Commands that unfold step by step split over sequential composition
 
-Any number of steps of one kind, `iter u`, conjoined with a sequential composition, splits into
-its two parts (`iter_conj_seq_le`):
+A command that unfolds step by step, `k = nil ⊔ stepsCmd T ⨾ k`, splits over sequential
+composition (`unfold_conj_seq_le`):
 
-`iter u ⋒ (c ⨾ d) ≤ (iter u ⋒ c) ⨾ (iter u ⋒ d)`.
+`k ⋒ (c ⨾ d) ≤ (k ⋒ c) ⨾ (k ⋒ d)`.
 
-A run all of whose steps are of kind `u` splits, wherever the run of `c` ends, into two such
-runs; an abort of `c ⨾ d` that `iter u` passes through is one of `c`, or one of `d` after a
-terminated run of `c`, and `iter u` passes through both parts. A guarantee is iterated steps, so
-it distributes over `⨾` (`guar_conj_seq`), the other direction being the lax law of the algebra:
-Hayes and Meinicke's distributive law for guarantees.
+A run of `k` cut after finitely many steps is a terminated run of `k` followed by a run of `k`,
+peeling one step at a time off the unfolding (`mem_cat_of_unfold`); an abort of `c ⨾ d` that `k`
+passes through is one of `c`, or one of `d` after a terminated run of `c`, and `k` passes through
+both parts. Any solution of the unfolding splits, not only iterated steps, which are the
+greatest: finitely many steps, for one. For the guarantees themselves the split needs none of
+this: a guarantee is the image of a subsystem, and images split by functoriality
+(`Obs.StepSub`, which gives runs the mixin `RGAlgebra.GuarSeq`). With it, Hayes and Meinicke's
+distributive law for guarantees (`guar_conj_seq`).
 
 Weak conjunction does not distribute over `⨾` in general. Two steps one after the other,
 `π a ⨾ π b`, conjoined with `π a ⨾ π b` has a terminated run; split as `π a` then `π b`, the first
-part conjoined with `π a ⨾ π b` has none, as one step does not finish what two steps do. What
-`iter u` has that `π a ⨾ π b` lacks is that it splits anywhere.
+part conjoined with `π a ⨾ π b` has none, as one step does not finish what two steps do. What a
+command that unfolds step by step has that `π a ⨾ π b` lacks is that it splits anywhere.
 
 ## Main results
 
 * `le_cat_cases` : below a terminated observation continued, a failure before the junction or
   the observation continued by something below the continuation.
-* `iter_conj_seq_le` : iterated steps split over `⨾`.
+* `mem_cat_of_unfold` : a command that unfolds step by step splits where an observation does.
+* `unfold_conj_seq_le` : so it splits over `⨾`.
 * `guar_conj_seq` : a guarantee distributes over `⨾`.
-* `instGuarSeq` : so runs have the mixin `RGAlgebra.GuarSeq`.
 -/
 
 namespace Obs
@@ -101,22 +105,46 @@ theorem le_cat_cases {pa : P S L} {w y : Flagged (P S L)} (hpa : tgt pa = some (
       exact Or.inr ⟨w.obs, hpa, e,
         le_of_tgt_none rfl (by rw [← tgt_cat hpa, ← e]; exact hi)⟩
 
-/-- Iterated steps split over sequential composition: a run of steps of kind `u` splits wherever
-the run of `c` ends into two such runs. -/
-theorem iter_conj_seq_le (T : Set (S × L × S)) (c d : Cmd (Flagged.fails (P S L))) :
-    RGAlgebra.iter (stepsCmd (P := P) T) ⋒ (c ⨾ d) ≤
-      (RGAlgebra.iter (stepsCmd (P := P) T) ⋒ c) ⨾ (RGAlgebra.iter (stepsCmd (P := P) T) ⋒ d) := by
-  set I := RGAlgebra.iter (stepsCmd (P := P) T) with hIdef
-  have hfI : RGAlgebra.fiter (stepsCmd (P := P) T) ≤ I := RGAlgebra.fiter_le_iter _
-  -- Iterated steps split where an observation continues a terminated one.
+omit [CompleteSteps P] in
+/-- A command that unfolds step by step splits where an observation does: what comes before
+terminates in it, and what comes after is in it. -/
+theorem mem_cat_of_unfold {T : Set (S × L × S)} {K : Cmd (Flagged.fails (P S L))}
+    (hK : K = nil ⊔ stepsCmd T ⨾ K) {d q : P S L} {st : Status} (hd : FinSteps d)
+    (hdq : tgt d = some (src q)) (h : (⟨cat d q, st⟩ : Flagged (P S L)) ∈ K.carrier) :
+    (⟨d, .done⟩ : Flagged (P S L)) ∈ K.carrier ∧ (⟨q, st⟩ : Flagged (P S L)) ∈ K.carrier := by
+  induction hd generalizing st with
+  | unit o =>
+    have ho : src q = o := (Option.some_injective _ ((tgt_unit o).symm.trans hdq)).symm
+    rw [← ho, unit_cat] at h
+    refine ⟨?_, h⟩
+    rw [hK]
+    exact LowerSet.mem_sup_iff.mpr (Or.inl (mem_nil.mpr ⟨by rw [src_unit], fun h => by cases h⟩))
+  | @cons s l t r hr _ ih =>
+    have hrq : tgt r = some (src q) := by rw [← tgt_cat (tgt_step_eq hr)]; exact hdq
+    have hsrc : src (cat r q) = t := by rw [src_cat hrq]; exact hr
+    rw [cat_assoc (tgt_step_eq hr) hrq, hK] at h
+    rcases LowerSet.mem_sup_iff.mp h with h | h
+    · exact absurd (mem_nil.mp h).1 (cat_step_ne_unit hsrc _)
+    rcases mem_stepsCmd_seq.mp h with h | ⟨s', l', t', q₀, st', hT, hq₀, hc, hle⟩
+    · exact absurd h (cat_step_not_mem_bot hsrc st)
+    obtain ⟨rfl, rfl, rfl, hle'⟩ := (cat_step_le_iff hsrc hq₀).mp hle
+    obtain ⟨hr', hq'⟩ := ih hrq (K.carrier.lower hle' hc)
+    refine ⟨?_, hq'⟩
+    rw [hK]
+    exact LowerSet.mem_sup_iff.mpr (Or.inr (mem_stepsCmd_seq_of hT hr hr'))
+
+/-- A command that unfolds step by step splits over sequential composition. -/
+theorem unfold_conj_seq_le {T : Set (S × L × S)} {K : Cmd (Flagged.fails (P S L))}
+    (hK : K = nil ⊔ stepsCmd T ⨾ K) (c d : Cmd (Flagged.fails (P S L))) :
+    K ⋒ (c ⨾ d) ≤ (K ⋒ c) ⨾ (K ⋒ d) := by
+  have hKc := (RGAlgebra.le_iter hK.le).trans (iter_stepsCmd_le_chaos (P := P) T)
   have split {pa q : P S L} {st : Status} (hpa : tgt pa = some (src q))
-      (h : (⟨cat pa q, st⟩ : Flagged (P S L)) ∈ I.carrier) :
-      (⟨pa, .done⟩ : Flagged (P S L)) ∈ I.carrier ∧ (⟨q, st⟩ : Flagged (P S L)) ∈ I.carrier := by
-    obtain ⟨h₁, h₂⟩ := mem_iter_cat (CompleteSteps.finSteps_of_tgt hpa) hpa h
-    exact ⟨hfI h₁, h₂⟩
+      (h : (⟨cat pa q, st⟩ : Flagged (P S L)) ∈ K.carrier) :
+      (⟨pa, .done⟩ : Flagged (P S L)) ∈ K.carrier ∧ (⟨q, st⟩ : Flagged (P S L)) ∈ K.carrier :=
+    mem_cat_of_unfold hK (CompleteSteps.finSteps_of_tgt hpa) hpa h
   -- An observation of both.
-  have meet (x : Flagged (P S L)) (hI : x ∈ I.carrier) (hx : x ∈ (c ⨾ d).carrier) :
-      x ∈ ((I ⋒ c) ⨾ (I ⋒ d)).carrier := by
+  have meet (x : Flagged (P S L)) (hI : x ∈ K.carrier) (hx : x ∈ (c ⨾ d).carrier) :
+      x ∈ ((K ⋒ c) ⨾ (K ⋒ d)).carrier := by
     obtain ⟨⟨pa, sta⟩, ha, b, hb, hxab⟩ := mem_seq.mp hx
     by_cases hcont : sta = .done ∧ tgt pa = some (src b.obs)
     · obtain ⟨rfl, hpa⟩ := hcont
@@ -126,7 +154,7 @@ theorem iter_conj_seq_le (T : Set (S × L × S)) (c d : Cmd (Flagged.fails (P S 
           (mem_conj.mpr (Or.inl ⟨hI, c.carrier.lower (le_of_fail hs hp) ha⟩))
           (Or.inl (by rw [hs]; simp))
       · have hx' : x = ⟨cat pa q, x.st⟩ := Flagged.ext hxq rfl
-        obtain ⟨hpaI, hqI⟩ := split hq (I.carrier.lower (le_of_eq hx'.symm) hI)
+        obtain ⟨hpaI, hqI⟩ := split hq (K.carrier.lower (le_of_eq hx'.symm) hI)
         refine mem_seq.mpr ⟨⟨pa, .done⟩, mem_conj.mpr (Or.inl ⟨hpaI, ha⟩), ⟨q, x.st⟩,
           mem_conj.mpr (Or.inl ⟨hqI, d.carrier.lower hqb hb⟩), ?_⟩
         rw [sq_done_pos (y := ⟨q, x.st⟩) hq]
@@ -137,9 +165,9 @@ theorem iter_conj_seq_le (T : Set (S × L × S)) (c d : Cmd (Flagged.fails (P S 
         rcases le_abort_cases hle with ⟨hs, -⟩ | hp
         · exact mem_seq_of_not_done (mem_conj.mpr (Or.inl ⟨hI, c.carrier.lower hle ha⟩))
             (Or.inl (by rw [hs]; simp))
-        · have hk : Key I.carrier c.carrier pa :=
-            Or.inr ⟨I.carrier.lower (le_of_fail rfl hp) hI, ha⟩
-          exact ((I ⋒ c) ⨾ (I ⋒ d)).carrier.lower hle
+        · have hk : Key K.carrier c.carrier pa :=
+            Or.inr ⟨K.carrier.lower (le_of_fail rfl hp) hI, ha⟩
+          exact ((K ⋒ c) ⨾ (K ⋒ d)).carrier.lower hle
             (mem_seq_of_not_done (mem_conj.mpr (Or.inr ⟨pa, hk, le_rfl⟩)) (Or.inl (by simp)))
       · have hsq : sq ⟨pa, sta⟩ b = ⟨pa, .fail⟩ := by
           cases sta with
@@ -155,13 +183,13 @@ theorem iter_conj_seq_le (T : Set (S × L × S)) (c d : Cmd (Flagged.fails (P S 
   · exact meet x hI hcd
   by_cases hp : tgt p = none
   · have hxf : x ≤ ⟨p, .fail⟩ := hxp.trans (le_of_tgt_none rfl hp)
-    exact meet x (I.carrier.lower hxf hk.passes.1) ((c ⨾ d).carrier.lower hxf hk.passes.2)
+    exact meet x (K.carrier.lower hxf hk.passes.1) ((c ⨾ d).carrier.lower hxf hk.passes.2)
   rcases hk with ⟨hIa, -⟩ | ⟨hIp, hcda⟩
-  · -- Iterated steps abort only at the end of an infinite run.
-    rcases iter_stepsCmd_le_chaos T hIa with h | h
+  · -- A command that unfolds step by step aborts only at the end of an infinite run.
+    rcases hKc hIa with h | h
     · exact absurd rfl h
     · exact absurd h hp
-  refine ((I ⋒ c) ⨾ (I ⋒ d)).carrier.lower hxp ?_
+  refine ((K ⋒ c) ⨾ (K ⋒ d)).carrier.lower hxp ?_
   obtain ⟨⟨pa, sta⟩, ha, b, hb, hyab⟩ := mem_seq.mp hcda
   by_cases hcont : sta = .done ∧ tgt pa = some (src b.obs)
   · -- An abort of `d`, after a terminated run of `c`.
@@ -169,12 +197,12 @@ theorem iter_conj_seq_le (T : Set (S × L × S)) (c d : Cmd (Flagged.fails (P S 
     rw [sq_done_pos hpa] at hyab
     rcases le_cat_cases hpa hyab with ⟨hs, -⟩ | ⟨q, hq, hpq, hqb⟩
     · cases hs
-    · have hIq : (⟨cat pa q, .fail⟩ : Flagged (P S L)) ∈ I.carrier := by
+    · have hIq : (⟨cat pa q, .fail⟩ : Flagged (P S L)) ∈ K.carrier := by
         change p = cat pa q at hpq
         rw [← hpq]
         exact hIp
       obtain ⟨hpaI, hqI⟩ := split hq hIq
-      have hkd : Key I.carrier d.carrier q := Or.inr ⟨hqI, d.carrier.lower hqb hb⟩
+      have hkd : Key K.carrier d.carrier q := Or.inr ⟨hqI, d.carrier.lower hqb hb⟩
       refine mem_seq.mpr ⟨⟨pa, .done⟩, mem_conj.mpr (Or.inl ⟨hpaI, ha⟩), ⟨q, .abort⟩,
         mem_conj.mpr (Or.inr ⟨q, hkd, le_rfl⟩), ?_⟩
       rw [sq_done_pos (y := ⟨q, .abort⟩) hq]
@@ -185,22 +213,18 @@ theorem iter_conj_seq_le (T : Set (S × L × S)) (c d : Cmd (Flagged.fails (P S 
     exact mem_seq_of_not_done (mem_conj.mpr (Or.inr ⟨p, Or.inr ⟨hIp, hca⟩, le_rfl⟩))
       (Or.inl (by simp))
 
-/-- A guarantee distributes over sequential composition: Hayes and Meinicke's law, in runs. -/
-theorem guar_conj_seq (g : Set (S × S)) (c d : Cmd (Flagged.fails (Runs S Agent))) :
-    RGAlgebra.guar (C := Cmd (Flagged.fails (Runs S Agent))) g ⋒ (c ⨾ d) =
-      (RGAlgebra.guar (C := Cmd (Flagged.fails (Runs S Agent))) g ⋒ c) ⨾
-        (RGAlgebra.guar (C := Cmd (Flagged.fails (Runs S Agent))) g ⋒ d) := by
-  have hg : RGAlgebra.guar (C := Cmd (Flagged.fails (Runs S Agent))) g =
-      RGAlgebra.iter (stepsCmd (P := Runs) (labelled Agent.prog g ∪ labelled Agent.env univ)) := by
-    rw [RGAlgebra.guar_eq_iter, stepsCmd_union, ← stepCmd_eq, ← stepCmd_eq]
-    rfl
-  refine le_antisymm ?_ ((RGAlgebra.conj_seq_le _ _ _ _).trans
-    (RGAlgebra.conj_mono (RGAlgebra.rgSpec_seq univ g) le_rfl))
-  rw [hg]
-  exact iter_conj_seq_le _ c d
+/-- Iterated steps split over sequential composition. -/
+theorem iter_conj_seq_le (T : Set (S × L × S)) (c d : Cmd (Flagged.fails (P S L))) :
+    RGAlgebra.iter (stepsCmd (P := P) T) ⋒ (c ⨾ d) ≤
+      (RGAlgebra.iter (stepsCmd (P := P) T) ⋒ c) ⨾ (RGAlgebra.iter (stepsCmd (P := P) T) ⋒ d) :=
+  unfold_conj_seq_le (RGAlgebra.iter_unfold _) c d
 
-instance instGuarSeq : RGAlgebra.GuarSeq (Cmd (Flagged.fails (Runs S Agent))) S :=
-  ⟨fun g c d => (guar_conj_seq g c d).le⟩
+/-- A guarantee distributes over sequential composition: Hayes and Meinicke's law, in runs. -/
+theorem guar_conj_seq (g : Set (S × S)) (c d : Cmd (Flagged.fails (P S Agent))) :
+    RGAlgebra.guar (C := Cmd (Flagged.fails (P S Agent))) g ⋒ (c ⨾ d) =
+      (RGAlgebra.guar (C := Cmd (Flagged.fails (P S Agent))) g ⋒ c) ⨾
+        (RGAlgebra.guar (C := Cmd (Flagged.fails (P S Agent))) g ⋒ d) :=
+  RGAlgebra.guar_conj_seq g c d
 
 end Cmd
 

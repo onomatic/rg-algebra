@@ -32,6 +32,9 @@ legs, gives Beck–Chevalley (`Flagged.beckChevalley`).
   along a functor not onto the places (`Cmd.pullMap`, `Cmd.pullMap_seq`).
 * `Flagged.map_sq`, `Cmd.push_seq` : a functor injective on places commutes with concatenation,
   and pushing forward with `⨾`.
+* `Cmd.push_pull_eq_image_conj`, `Cmd.image_chaos_conj_seq` : along a functor bijective on
+  places with prefix lifting, conjoining the image of the subsystem's chaos is restricting and
+  including back, and so distributes over `⨾`.
 -/
 
 namespace Obs
@@ -448,6 +451,106 @@ theorem push_seq (c d : Cmd (Flagged.fails P)) :
     mem_push.mpr ⟨b, hb, le_rfl⟩, ?_⟩
   rw [← map_sq hi a b]
   exact hxy.trans (map_mono F hyab)
+
+end Cmd
+
+/-! ### The image of a subsystem
+
+A functor bijective on places and lifting prefixes includes a subsystem: its observations are
+some of the target's, closed under prefixes. Everything the subsystem does without aborting,
+pushed forward, is a command `G` of the target, and conjoining `G` is restricting to the
+subsystem and including back (`push_pull_eq_image_conj`). This is Frobenius from prefix lifting
+alone: continuation lifting fails for an inclusion, since an abort sits above runs that leave
+the subsystem, but the subsystem's chaos has no finite aborts. Restricting and including both
+preserve `⨾`, so `G` distributes over `⨾` (`image_chaos_conj_seq`). -/
+
+namespace Cmd
+
+open Flagged
+
+/-- Below the image of an observation that does not abort, an observation is the image of one
+below it. -/
+theorem exists_map_of_le_map {F : SeqHom P P'} (hp : F.PrefixLift) {x : Flagged P'}
+    {a : Flagged P} (ha : a ∈ (chaos : Cmd (Flagged.fails P)).carrier) (h : x ≤ map F a) :
+    ∃ x', x' ≤ a ∧ map F x' = x := by
+  have hnone : a.st = .abort → tgt (F a.obs) = none := fun e =>
+    F.tgt_map_none.mpr (ha.resolve_left (not_not.mpr e))
+  have viaPrefix (hs : x.st = .fail) (hpx : Prefix x.obs (F a.obs)) :
+      ∃ x', x' ≤ a ∧ map F x' = x := by
+    obtain ⟨q, hq, hFq⟩ := hp hpx
+    exact ⟨⟨q, .fail⟩, le_of_fail rfl hq, Flagged.ext hFq hs.symm⟩
+  rcases le_iff.mp h with e | ⟨hs, hpx⟩ | ⟨hab, hpre⟩ | ⟨hs, hab, r, hxr, har⟩ | ⟨e, hi⟩
+  · exact ⟨a, le_rfl, e.symm⟩
+  · exact viaPrefix hs hpx
+  · have e := hpre.eq_of_tgt_none (hnone hab)
+    exact ⟨⟨a.obs, x.st⟩, le_of_tgt_none rfl (F.tgt_map_none.mp (hnone hab)),
+      Flagged.ext e rfl⟩
+  · exact viaPrefix hs (har.eq_of_tgt_none (hnone hab) ▸ hxr)
+  · have e' : F a.obs = x.obs := e.symm
+    exact ⟨⟨a.obs, x.st⟩, le_of_tgt_none rfl (F.tgt_map_none.mp (by rw [e']; exact hi)),
+      Flagged.ext e' rfl⟩
+
+variable {F : SeqHom P P'} (hF : Function.Surjective F.obj)
+
+/-- Conjoining the image of a subsystem's chaos is restricting to the subsystem and including
+back. -/
+theorem push_pull_eq_image_conj (hp : F.PrefixLift) (c : Cmd (Flagged.fails P')) :
+    push (relabel F hF) (pull (relabel F hF) c) = push (relabel F hF) chaos ⋒ c := by
+  set G := push (relabel F hF) (chaos : Cmd (Flagged.fails P))
+  refine le_antisymm (fun x hx => ?_) (fun x hx => ?_)
+  · obtain ⟨y, hy, hxy⟩ := mem_push.mp hx
+    change map F y ∈ c.carrier at hy
+    refine (G ⋒ c).carrier.lower hxy ?_
+    change map F y ∈ (G ⋒ c).carrier
+    by_cases hya : y.st = .abort ∧ tgt y.obs ≠ none
+    · -- An abort of the subsystem, which the subsystem's chaos passes through.
+      have hye : map F y = ⟨F y.obs, .abort⟩ := Flagged.ext rfl hya.1
+      have hpass : Passes G.carrier (F y.obs) :=
+        mem_push.mpr ⟨⟨y.obs, .fail⟩, Or.inl (show Status.fail ≠ Status.abort by decide), le_rfl⟩
+      rw [hye] at hy ⊢
+      exact mem_conj.mpr (Or.inr ⟨_, Or.inr ⟨hpass, hy⟩, le_rfl⟩)
+    · have hyc : y ∈ (chaos : Cmd (Flagged.fails P)).carrier := by
+        by_cases e : y.st = .abort
+        · exact Or.inr (not_not.mp fun h => hya ⟨e, h⟩)
+        · exact Or.inl e
+      exact mem_conj.mpr (Or.inl ⟨mem_push.mpr ⟨y, hyc, le_rfl⟩, hy⟩)
+  · rcases mem_conj.mp hx with ⟨hG, hc⟩ | ⟨p, hk, hxp⟩
+    · obtain ⟨a, ha, hxa⟩ := mem_push.mp hG
+      obtain ⟨x', -, rfl⟩ := exists_map_of_le_map hp ha hxa
+      exact mem_push.mpr ⟨x', hc, le_rfl⟩
+    · rcases hk with ⟨habG, hpc⟩ | ⟨hpG, habc⟩
+      · -- The image aborts only where it never ends.
+        obtain ⟨a, ha, hle⟩ := mem_push.mp habG
+        obtain ⟨x', hx'a, hmap⟩ := exists_map_of_le_map hp ha hle
+        have hx'c : x' ∈ (chaos : Cmd (Flagged.fails P)).carrier :=
+          (chaos : Cmd (Flagged.fails P)).carrier.lower hx'a ha
+        have hst : x'.st = .abort := congrArg Flagged.st hmap
+        have htp : tgt p = none := by
+          have := F.tgt_map_none.mpr (hx'c.resolve_left (not_not.mpr hst))
+          rwa [show F x'.obs = p from congrArg Flagged.obs hmap] at this
+        have hpc' : (⟨p, .abort⟩ : Flagged P') ∈ c.carrier :=
+          c.carrier.lower (le_of_tgt_none (x := ⟨p, .abort⟩) (y := ⟨p, .fail⟩) rfl htp) hpc
+        refine mem_push.mpr ⟨x', ?_, hxp.trans hmap.ge⟩
+        change map F x' ∈ c.carrier
+        rwa [hmap]
+      · -- An abort of `c` inside the subsystem.
+        obtain ⟨a, ha, hle⟩ := mem_push.mp hpG
+        obtain ⟨x', -, hmap⟩ := exists_map_of_le_map hp ha hle
+        have hpo : F x'.obs = p := congrArg Flagged.obs hmap
+        refine mem_push.mpr ⟨⟨x'.obs, .abort⟩, ?_, ?_⟩
+        · change (⟨F x'.obs, .abort⟩ : Flagged P') ∈ c.carrier
+          rwa [hpo]
+        · change x ≤ ⟨F x'.obs, .abort⟩
+          rwa [hpo]
+
+/-- The image of a subsystem's chaos distributes over `⨾`: restricting to the subsystem and
+including back each preserve `⨾`. -/
+theorem image_chaos_conj_seq [LinearPrefix P'] [LeftCancel P'] (hi : Function.Injective F.obj)
+    (hp : F.PrefixLift) (c d : Cmd (Flagged.fails P')) :
+    push (relabel F hF) chaos ⋒ (c ⨾ d) =
+      (push (relabel F hF) chaos ⋒ c) ⨾ (push (relabel F hF) chaos ⋒ d) := by
+  rw [← push_pull_eq_image_conj hF hp, ← push_pull_eq_image_conj hF hp,
+    ← push_pull_eq_image_conj hF hp, pull_seq hF hp, push_seq hF hi]
 
 end Cmd
 

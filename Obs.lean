@@ -18,12 +18,16 @@ import Obs.Sync
 import Obs.Atomic
 import Obs.PullHom
 import Obs.Divergence
-import Obs.StateMaps
+import Obs.Restate
 import Obs.Into
 import Obs.PullPar
 import Obs.Subset
+import Obs.Presheaf
 import Obs.Feasible
 import Obs.Spatial
 import Obs.ConjCut
+import Obs.Subsystem
+import Obs.StepSub
 import Obs.GuarSplit
+import Obs.Swap
 import Obs.ParSpan

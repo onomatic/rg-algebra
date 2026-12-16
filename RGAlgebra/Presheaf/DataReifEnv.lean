@@ -1,4 +1,4 @@
-import RGAlgebra.DataReif
+import RGAlgebra.Presheaf.DataReif
 import RGAlgebra.RelyClose
 
 /-!
@@ -38,12 +38,12 @@ enough (`ImplementsE.of_push`, `ImplementsE.of_pull`).
 
 namespace RGAlgebra
 
-open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps StateMaps Optics
+open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps Presheaf Optics
 
 universe u
 
 variable {K : Type → Type u} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Tests (K σ) (Set σ)]
-  [∀ σ, SyncSteps (K σ) σ] [StateMaps K]
+  [∀ σ, SyncSteps (K σ) σ] [Presheaf K]
 
 section Block
 
@@ -53,17 +53,17 @@ variable (K) in
 /-- An environment whose steps are in `E`. -/
 def envOf (E : Set (σ × σ)) : K σ := iter (atom Set.univ E)
 
-omit [StateMaps K] in
+omit [Presheaf K] in
 theorem envOf_mono {E E' : Set (σ × σ)} (h : E ⊆ E') : (envOf K E : K σ) ≤ envOf K E' :=
   iter_mono (atom_mono subset_rfl h)
 
-omit [StateMaps K] in
+omit [Presheaf K] in
 theorem hideEnv_eq_envOf (v : LawfulLens σ U) : hideEnv K v = envOf K (obsOnly v) := rfl
 
 /-- What can be observed of `c`, run from `init` beside an environment whose steps are in `E`,
 through `v`. -/
 def blockE [Nonempty σ] (v : LawfulLens σ U) (E : Set (σ × σ)) (init : Set σ) (c : K σ) : K U :=
-  push v.get (get_surjective v) (τ init ⨾ (c ⋒ envOf K E))
+  push v.get (τ init ⨾ (c ⋒ envOf K E))
 
 /-- A block is the case of an environment changing only the observable part. -/
 theorem block_eq_blockE [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) (c : K σ) :
@@ -72,12 +72,12 @@ theorem block_eq_blockE [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) (c :
 @[gcongr]
 theorem blockE_mono [Nonempty σ] (v : LawfulLens σ U) (E : Set (σ × σ)) (init : Set σ)
     {c d : K σ} (h : c ≤ d) : blockE v E init c ≤ blockE v E init d :=
-  push_mono _ _ (seq_mono_right _ (conj_mono h le_rfl))
+  push_mono _ (seq_mono_right _ (conj_mono h le_rfl))
 
 /-- More environment steps, more behaviours. -/
 theorem blockE_env_mono [Nonempty σ] (v : LawfulLens σ U) {E E' : Set (σ × σ)} (h : E ⊆ E')
     (init : Set σ) (c : K σ) : blockE v E init c ≤ blockE v E' init c :=
-  push_mono _ _ (seq_mono_right _ (conj_mono le_rfl (envOf_mono h)))
+  push_mono _ (seq_mono_right _ (conj_mono le_rfl (envOf_mono h)))
 
 /-! ### Refinement under the environment's rely
 
@@ -88,13 +88,13 @@ its own, since the environment may act anywhere, but it may once closed under th
 (`RGAlgebra.RelyClose`); so an assertion that the code before it establishes there is erased
 from the block (`blockE_erase_assert`). -/
 
-omit [StateMaps K] in
+omit [Presheaf K] in
 /-- An environment never aborts. -/
 theorem envOf_le_chaos (E : Set (σ × σ)) : (envOf K E : K σ) ≤ chaos := by
   rw [envOf, chaos_eq_iter]
   exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
 
-omit [StateMaps K] in
+omit [Presheaf K] in
 /-- An environment within a rely clips the rely's abort: relying on what the environment keeps
 to constrains nothing. -/
 theorem rely_conj_envOf {r E : Set (σ × σ)} (h : E ⊆ r) :
@@ -114,7 +114,7 @@ theorem rely_conj_envOf {r E : Set (σ × σ)} (h : E ⊆ r) :
 theorem blockE_le_of_rely_conj [Nonempty σ] (v : LawfulLens σ U) {r E : Set (σ × σ)}
     (hE : E ⊆ r) (init : Set σ) {c d : K σ} (h : τ init ⨾ c ≤ rely r ⋒ (τ init ⨾ d)) :
     blockE v E init c ≤ blockE v E init d := by
-  refine push_mono _ _ ?_
+  refine push_mono _ ?_
   have hd := conj_bot_of_le_chaos (envOf_le_chaos (K := K) E)
   have move (c : K σ) : (τ init ⨾ c) ⋒ envOf K E = τ init ⨾ (c ⋒ envOf K E) := by
     rw [conj_comm, conj_test_seq hd, conj_comm]
@@ -185,22 +185,19 @@ theorem ImplementsE.env_mono (h : ImplementsE vc Ec ic mc va Ea ia ma) (hc : Ec'
 /-- **Data refinement by a retrieve function.** If the abstract state is a function `f` of the
 concrete one, observed alike, it is enough that the concrete runs, pushed forward along `f`, are
 abstract runs. -/
-theorem ImplementsE.of_push (f : γ → α) (hf : Function.Surjective f)
-    (hget : va.get ∘ f = vc.get)
-    (h : push f hf (τ ic ⨾ (mc ⋒ envOf K Ec)) ≤ τ ia ⨾ (ma ⋒ envOf K Ea)) :
+theorem ImplementsE.of_push (f : γ → α) (hget : va.get ∘ f = vc.get)
+    (h : push f (τ ic ⨾ (mc ⋒ envOf K Ec)) ≤ τ ia ⨾ (ma ⋒ envOf K Ea)) :
     ImplementsE vc Ec ic mc va Ea ia ma := by
   unfold ImplementsE blockE
-  rw [push_congr hget.symm (get_surjective vc) ((get_surjective va).comp hf),
-    push_comp f va.get hf (get_surjective va)]
-  exact push_mono _ _ h
+  rw [← hget, push_comp f va.get]
+  exact push_mono _ h
 
 /-- The same, with the abstract runs pulled back along `f`: each concrete run, read through
 `f`, is an abstract run. -/
-theorem ImplementsE.of_pull (f : γ → α) (hf : Function.Surjective f)
-    (hget : va.get ∘ f = vc.get)
-    (h : τ ic ⨾ (mc ⋒ envOf K Ec) ≤ pull f hf (τ ia ⨾ (ma ⋒ envOf K Ea))) :
+theorem ImplementsE.of_pull (f : γ → α) (hget : va.get ∘ f = vc.get)
+    (h : τ ic ⨾ (mc ⋒ envOf K Ec) ≤ pull f (τ ia ⨾ (ma ⋒ envOf K Ea))) :
     ImplementsE vc Ec ic mc va Ea ia ma :=
-  ImplementsE.of_push f hf hget ((gc f hf _ _).mpr h)
+  ImplementsE.of_push f hget ((gc f _ _).mpr h)
 
 end Implements
 
@@ -239,9 +236,9 @@ theorem ImplementsE.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α))
     (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a) (hB : B ⊆ Ec)
     (hshape : τ ic ⨾ (mc ⋒ envOf K Ec) ≤ iter (atom gD Ec ⊔ ε B ⨾ ⊤))
     (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R)
-    (hint : pull (cOf vc) (cOf_surjective vc) (τ ic ⨾ (mc ⋒ envOf K Ec)) ⋒
+    (hint : pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ envOf K Ec)) ⋒
         coupledRunE vc va R Ea B (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ≤
-      pull (aOf va) (aOf_surjective va) (τ ia ⨾ (ma ⋒ envOf K Ea))) :
+      pull (aOf va) (τ ia ⨾ (ma ⋒ envOf K Ea))) :
     ImplementsE vc Ec ic mc va Ea ia ma := by
   set Rp := cpl vc va R
   set Q0 := Rp ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia
@@ -295,7 +292,7 @@ theorem ImplementsE.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α))
   have htQ : (τ Q0 ⨾ τ Rp : K (U × γ × α)) = τ Q0 := by
     rw [test_seq, inf_eq_left.mpr fun p hp => hp.1.1]
   -- 1. The concrete block lifts to coupled runs.
-  have hstart : (τ ic : K γ) ≤ push (cOf vc) hpc (τ Q0) := by
+  have hstart : (τ ic : K γ) ≤ push (cOf (α := α) vc) (τ Q0) := by
     refine (test_mono fun c hc => ?_).trans (test_image_le _ hpc Q0)
     obtain ⟨a, ha, hca, hg⟩ := hinit c hc
     obtain ⟨hp, hc', ha'⟩ := hmk c a hca hg
@@ -306,30 +303,30 @@ theorem ImplementsE.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α))
     · change aOf va _ ∈ ia
       rw [ha']
       exact ha
-  have hlift : X ≤ push (cOf vc) hpc W := by
+  have hlift : X ≤ push (cOf (α := α) vc) W := by
     have h := push_seq_iter_abort_le (cOf vc) hpc Rp hlift_prog hlift_env hlift_ab
       (τ Q0 : K (U × γ × α))
     rw [htQ] at h
     calc X = τ ic ⨾ X := by rw [← SeqAlgebra.seq_assoc, test_seq, inf_idem]
-      _ ≤ push (cOf vc) hpc (τ Q0) ⨾ iter (atom gD Ec ⊔ ε B ⨾ ⊤) := seq_mono hstart hshape
-      _ ≤ push (cOf vc) hpc W := h
+      _ ≤ push (cOf (α := α) vc) (τ Q0) ⨾ iter (atom gD Ec ⊔ ε B ⨾ ⊤) := seq_mono hstart hshape
+      _ ≤ push (cOf (α := α) vc) W := h
   -- 2. The coupled runs of the concrete block are the abstract block's.
-  have hfrob : X ≤ push (cOf vc) hpc (W ⋒ pull (cOf vc) hpc X) := by
-    rw [push_conj_pull]
+  have hfrob : X ≤ push (cOf (α := α) vc) (W ⋒ pull (cOf (α := α) vc) X) := by
+    rw [push_conj_pull _ hpc]
     calc X = X ⋒ X := (conj_idem X).symm
       _ ≤ _ := conj_mono hlift le_rfl
-  have hint' : push (aOf va) hpa (W ⋒ pull (cOf vc) hpc X) ≤ τ ia ⨾ (ma ⋒ envOf K Ea) := by
+  have hint' : push (aOf va) (W ⋒ pull (cOf (α := α) vc) X) ≤ τ ia ⨾ (ma ⋒ envOf K Ea) := by
     rw [gc, conj_comm]
     exact hint
   -- 3. Pushed down to the observable part along either projection.
-  calc blockE vc Ec ic mc = push vc.get (get_surjective vc) X := rfl
-    _ ≤ push vc.get (get_surjective vc) (push (cOf vc) hpc (W ⋒ pull (cOf vc) hpc X)) :=
-        push_mono _ _ hfrob
-    _ = push Prod.fst Prod.fst_surjective (W ⋒ pull (cOf vc) hpc X) := by
-        rw [← push_comp, push_congr (get_comp_cOf vc)]
-    _ = push va.get (get_surjective va) (push (aOf va) hpa (W ⋒ pull (cOf vc) hpc X)) := by
-        rw [← push_comp, push_congr (get_comp_aOf va)]
-    _ ≤ blockE va Ea ia ma := push_mono _ _ hint'
+  calc blockE vc Ec ic mc = push vc.get X := rfl
+    _ ≤ push vc.get (push (cOf (α := α) vc) (W ⋒ pull (cOf (α := α) vc) X)) :=
+        push_mono _ hfrob
+    _ = push Prod.fst (W ⋒ pull (cOf (α := α) vc) X) := by
+        rw [← push_comp, get_comp_cOf vc]
+    _ = push va.get (push (aOf va) (W ⋒ pull (cOf (α := α) vc) X)) := by
+        rw [← push_comp, get_comp_aOf va]
+    _ ≤ blockE va Ea ia ma := push_mono _ hint'
 
 end Coupled
 
@@ -406,11 +403,11 @@ theorem ImplementsCE.env_mono (h : ImplementsCE vc Ec ic mc va Ea ia ma) (hc : E
 
 /-- **Data refinement of a program by a retrieve function.** Each concrete run returning a
 value, read through `f`, is an abstract run returning it. -/
-theorem ImplementsCE.of_pull (f : γ → α) (hf : Function.Surjective f)
+theorem ImplementsCE.of_pull (f : γ → α)
     (hget : va.get ∘ f = vc.get)
-    (h : ∀ b, τ ic ⨾ (mc.ret b ⋒ envOf K Ec) ≤ pull f hf (τ ia ⨾ (ma.ret b ⋒ envOf K Ea))) :
+    (h : ∀ b, τ ic ⨾ (mc.ret b ⋒ envOf K Ec) ≤ pull f (τ ia ⨾ (ma.ret b ⋒ envOf K Ea))) :
     ImplementsCE vc Ec ic mc va Ea ia ma :=
-  ImplementsCE.of_ret fun b => ImplementsE.of_pull f hf hget (h b)
+  ImplementsCE.of_ret fun b => ImplementsE.of_pull f hget (h b)
 
 end Ret
 

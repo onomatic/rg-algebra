@@ -20,14 +20,14 @@ touches it. The write's triple holds once closed under the device's rely
 (`rely_conj_rawPadded_htriple`), which inside the block constrains nothing.
 -/
 
-open RGAlgebra SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps StateMaps Optics
+open RGAlgebra SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps Presheaf Optics
 
 namespace DataReifEnvExample
 
 universe u
 
 variable {K : Type → Type u} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Tests (K σ) (Set σ)]
-  [∀ σ, SyncSteps (K σ) σ] [StateMaps K]
+  [∀ σ, SyncSteps (K σ) σ] [Presheaf K]
 
 /-- The observable cell, first; the device register, second. -/
 def outL : LawfulLens (ℕ × ℕ) ℕ where
@@ -49,8 +49,9 @@ abstract environment doing nothing. -/
 example (v : ℕ) :
     ImplementsE outL device Set.univ (π (writeC v) : K (ℕ × ℕ))
       (wholeLens ℕ) (Set.diagonal ℕ) Set.univ (π (writeA v)) := by
-  refine ImplementsE.of_pull Prod.fst Prod.fst_surjective rfl ?_
-  rw [(pull _ _).map_seq, pull_test, pull_conj, pull_step, envOf, envOf, pull_iter, pull_atom]
+  refine ImplementsE.of_pull Prod.fst rfl ?_
+  rw [(pull _).map_seq, pull_test, pull_conj _ Prod.fst_surjective, pull_step, envOf, envOf,
+    pull_iter, pull_atom]
   refine seq_mono (test_mono (Set.subset_univ _)) (conj_mono (step_mono ?_) (iter_mono
     (atom_mono (Set.subset_univ _) ?_)))
   · rintro ⟨s, t⟩ (h : t = (v, s.2))
@@ -60,7 +61,7 @@ example (v : ℕ) :
 
 /-- An assertion the coupling guarantees is discharged: under a coupling that keeps the device
 register below `256`, checking it refines doing nothing. -/
-example [SubsetMaps K] :
+example :
     CoupledRef {x : (ℕ × ℕ) × ℕ | x.1.2 < 256 ∧ x.2 = x.1.1}
       (assert {s : ℕ × ℕ | s.2 < 256} : K (ℕ × ℕ)) nil :=
   CoupledRef.assert fun _ hx => hx.1

@@ -10,7 +10,7 @@ with the increment carrying from `lo` into `hi` in a second step. The coupling i
 (`RGAlgebra.DataRef.of_graph`), which `rg_vcgen` proves on the concrete program alone.
 
 Both programs are commands of a family of algebras over every state type, related along maps of
-states (`RGAlgebra.StateMaps`), of which the `Obs` model is an instance.
+states (`RGAlgebra.Presheaf`), of which the `Obs` model is an instance.
 -/
 
 open RGAlgebra SeqAlgebra RelyGuaranteeAlgebra
@@ -40,7 +40,7 @@ theorem val_inj {s t : Bytes} (h : val s = val t) : s = t := by
   rfl
 
 variable {K : Type → Type} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Tests (K σ) (Set σ)]
-  [∀ σ, SyncSteps (K σ) σ] [StateMaps K]
+  [∀ σ, SyncSteps (K σ) σ] [Presheaf K]
 
 /-- The concrete increment, over the bytes alone. -/
 noncomputable def incC : Comp (K Bytes) Unit := do

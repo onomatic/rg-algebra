@@ -2,8 +2,13 @@
 
 Draft for review. Option B below is built, in the `sep-rg` repository (`SepRG/DataRef.lean`, the
 two-byte counter in `SepRGTest/DataRefCounter.lean`). The design since agreed is the last
-section, *Route 2*; its phase 1 is built (`RGAlgebra/StateMaps.lean`, `Obs/StateMaps.lean`,
-`RGAlgebraTest/DataRefMaps.lean`).
+section, *Route 2*; its phase 1 is built (`RGAlgebra/Presheaf/`, `Obs/Restate.lean`,
+`Obs/Presheaf.lean`, `RGAlgebraTest/DataRefMaps.lean`).
+
+Since written, the classes `StateMaps` (maps of states onto) and `SubsetMaps` (inclusions of
+subsets) named below have been merged into one, `RGAlgebra.Presheaf`, along every map of states,
+with its laws grouped by the maps they hold along; pulling back and pushing forward no longer
+take a proof that the map is onto. The `Obs` instance is `Obs.Cmd.instPresheaf`.
 
 ## Goal
 

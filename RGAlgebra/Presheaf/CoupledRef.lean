@@ -1,4 +1,4 @@
-import RGAlgebra.Invariant
+import RGAlgebra.Presheaf.Basic
 
 /-!
 # Coupled refinement, thread by thread
@@ -12,8 +12,8 @@ coupled and stays coupled is a run of `ma`:
 This is the relation that distributes over the program structure, so that a parallel program is
 refined thread by thread. It is a congruence for `⨾` and `∥` (`CoupledRef.seq`,
 `CoupledRef.par`) from two laws: pulling back commutes with both (`SeqHom`,
-`StateMaps.pull_par`), and conjoining a state invariant splits over both
-(`SubsetMaps.test_seq_seq_conj_within_le`, `SubsetMaps.test_seq_par_conj_within_le`). Neither
+`Presheaf.pull_par`), and conjoining a state invariant splits over both
+(`Presheaf.test_seq_seq_conj_within_le`, `Presheaf.test_seq_par_conj_within_le`). Neither
 law is specific to refinement.
 
 The abstract trajectory is any one coupled to the concrete run, not one chosen for it: this
@@ -43,37 +43,37 @@ universe u
 
 namespace RGAlgebra
 
-open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps StateMaps SubsetMaps
+open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps Presheaf
 
 set_option linter.unusedSectionVars false
 
 variable {K : Type → Type u} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Tests (K σ) (Set σ)]
-  [∀ σ, SyncSteps (K σ) σ] [StateMaps K] [SubsetMaps K] {γ α : Type} [Nonempty γ] [Nonempty α]
+  [∀ σ, SyncSteps (K σ) σ] [Presheaf K] {γ α : Type}
 
 /-- Coupled refinement under `R`: from a coupled pair of states, every run of `mc`, with
 abstract states keeping the coupling throughout, is a run of `ma`. -/
 def CoupledRef (R : Set (γ × α)) (mc : K γ) (ma : K α) : Prop :=
-  (τ R ⨾ pull Prod.fst Prod.fst_surjective mc) ⋒ within R ≤ pull Prod.snd Prod.snd_surjective ma
+  (τ R ⨾ pull Prod.fst mc) ⋒ within R ≤ pull Prod.snd ma
 
 variable {R : Set (γ × α)} {mc mc' c₁ c₂ : K γ} {ma ma' a₁ a₂ : K α}
 
 @[gcongr] theorem CoupledRef.mono (h : CoupledRef R mc ma) (hc : mc' ≤ mc) (ha : ma ≤ ma') :
     CoupledRef R mc' ma' :=
-  (conj_mono (seq_mono_right _ ((pull _ _).map_mono hc)) le_rfl).trans
-    (h.trans ((pull _ _).map_mono ha))
+  (conj_mono (seq_mono_right _ ((pull _).map_mono hc)) le_rfl).trans
+    (h.trans ((pull _).map_mono ha))
 
 theorem CoupledRef.sup (h₁ : CoupledRef R c₁ a₁) (h₂ : CoupledRef R c₂ a₂) :
     CoupledRef R (c₁ ⊔ c₂) (a₁ ⊔ a₂) := by
   unfold CoupledRef at *
-  rw [(pull _ _).map_sup, seq_sup_right, conj_sup_left]
-  exact sup_le (h₁.trans ((pull _ _).map_mono le_sup_left))
-    (h₂.trans ((pull _ _).map_mono le_sup_right))
+  rw [(pull _).map_sup, seq_sup_right, conj_sup_left]
+  exact sup_le (h₁.trans ((pull _).map_mono le_sup_left))
+    (h₂.trans ((pull _).map_mono le_sup_right))
 
 /-- Coupled refinement is a congruence for `⨾`. -/
 theorem CoupledRef.seq (h₁ : CoupledRef R c₁ a₁) (h₂ : CoupledRef R c₂ a₂) :
     CoupledRef R (c₁ ⨾ c₂) (a₁ ⨾ a₂) := by
   unfold CoupledRef at *
-  rw [(pull _ _).map_seq, (pull _ _).map_seq]
+  rw [(pull _).map_seq, (pull _).map_seq]
   exact (test_seq_seq_conj_within_le R _ _).trans (seq_mono h₁ h₂)
 
 /-- Coupled refinement is a congruence for `∥`: a parallel program is refined thread by
@@ -87,18 +87,19 @@ theorem CoupledRef.par (h₁ : CoupledRef R c₁ a₁) (h₂ : CoupledRef R c₂
 /-- A rely-guarantee specification refines another when, between coupled states, the abstract
 rely gives the concrete one, and the concrete guarantee and postcondition give the abstract
 ones. -/
-theorem CoupledRef.of_rgt {rc gc qc : Set (γ × γ)} {ra ga qa : Set (α × α)}
+theorem CoupledRef.of_rgt [Nonempty γ] [Nonempty α] {rc gc qc : Set (γ × γ)}
+    {ra ga qa : Set (α × α)}
     (hr : relPre Prod.snd ra ∩ relOn R ⊆ relPre Prod.fst rc)
     (hg : relPre Prod.fst gc ∩ relOn R ⊆ relPre Prod.snd ga)
     (hq : relPre Prod.fst qc ∩ relOn R ⊆ relPre Prod.snd qa) :
     CoupledRef R (rgt rc gc qc : K γ) (rgt ra ga qa) := by
   unfold CoupledRef
-  rw [pull_rgt, pull_rgt]
+  rw [pull_rgt _ Prod.fst_surjective, pull_rgt _ Prod.snd_surjective]
   exact (conj_mono (test_seq_le _ _) le_rfl).trans (rgt_conj_within_le hr hg hq)
 
 /-! ### Programs against programs -/
 
-omit [StateMaps K] [SubsetMaps K] in
+omit [Presheaf K] in
 /-- Conjoining with runs staying in `R` only removes runs. -/
 theorem conj_within_le {σ : Type} (R : Set σ) (c : K σ) : c ⋒ within R ≤ c := by
   refine (conj_mono_right c ((within_le_iter R).trans ?_)).trans
@@ -106,7 +107,7 @@ theorem conj_within_le {σ : Type} (R : Set σ) (c : K σ) : c ⋒ within R ≤ 
   rw [chaos_eq_iter (α := σ)]
   exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
 
-omit [StateMaps K] [SubsetMaps K] in
+omit [Presheaf K] in
 /-- One step beside iterated steps is one step of both. -/
 theorem atom_conj_iter_le {σ : Type} (g r G E : Set (σ × σ)) :
     (atom g r : K σ) ⋒ iter (atom G E) ≤ atom (g ∩ G) (r ∩ E) := by
@@ -117,8 +118,8 @@ theorem atom_conj_iter_le {σ : Type} (g r G E : Set (σ × σ)) :
   exact (seq_mono_right _ hnil).trans (seq_nil _).le
 
 /-- It is enough that every coupled run of `mc` from the coupling is a run of `ma`. -/
-theorem CoupledRef.of_le (h : τ R ⨾ pull Prod.fst Prod.fst_surjective mc ≤
-    pull Prod.snd Prod.snd_surjective ma) : CoupledRef R mc ma :=
+theorem CoupledRef.of_le (h : τ R ⨾ pull Prod.fst mc ≤
+    pull Prod.snd ma) : CoupledRef R mc ma :=
   (conj_within_le _ _).trans h
 
 /-- A test refines one that holds of every coupled state where it does. -/
@@ -133,7 +134,7 @@ states it never fails. -/
 theorem CoupledRef.assert {p : Set γ} (h : ∀ x ∈ R, x.1 ∈ p) :
     CoupledRef R (assert p : K γ) nil :=
   CoupledRef.of_le (by
-    rw [pull_assert, (pull _ _).map_nil]
+    rw [pull_assert, (pull _).map_nil]
     have hR : (τ R : K (γ × α)) = τ R ⨾ τ (Prod.fst ⁻¹' p) := by
       rw [test_seq, inf_eq_left.mpr fun x hx => h x hx]
     rw [hR, SeqAlgebra.seq_assoc, test_seq_assert, test_seq]
@@ -155,7 +156,7 @@ theorem CoupledRef.iter (h : CoupledRef R c₁ a₁) : CoupledRef R (iter c₁) 
   unfold CoupledRef at *
   rw [pull_iter, pull_iter]
   refine le_iter ?_
-  set pc := pull (Prod.fst : γ × α → γ) Prod.fst_surjective c₁
+  set pc := pull (Prod.fst : γ × α → γ) c₁
   conv_lhs => rw [iter_unfold pc, seq_sup_right, seq_nil, conj_sup_left]
   exact sup_le_sup ((conj_within_le _ _).trans (test_le_nil _))
     ((test_seq_seq_conj_within_le R _ _).trans (seq_mono h le_rfl))

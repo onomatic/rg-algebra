@@ -19,7 +19,7 @@ open RGAlgebra SeqAlgebra RelyGuaranteeAlgebra
 namespace DataReifVCGenExample
 
 variable {K : Type → Type} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Tests (K σ) (Set σ)]
-  [∀ σ, SyncSteps (K σ) σ] [StateMaps K] [∀ σ, InfiniteSync (K σ) σ]
+  [∀ σ, SyncSteps (K σ) σ] [Presheaf K] [∀ σ, InfiniteSync (K σ) σ]
 
 /-! ### A hidden counter in two cells -/
 
@@ -56,13 +56,13 @@ instance : SetRel.IsTrans fstFix := ⟨fun _ _ _ (h₁ : _ = _) (h₂ : _ = _) =
 instance : SetRel.IsRefl sndFix := ⟨fun _ => rfl⟩
 instance : SetRel.IsTrans sndFix := ⟨fun _ _ _ (h₁ : _ = _) (h₂ : _ = _) => h₂.trans h₁⟩
 
-omit [StateMaps K] [∀ σ, InfiniteSync (K σ) σ] in
+omit [Presheaf K] [∀ σ, InfiniteSync (K σ) σ] in
 /-- Each thread relies on the other leaving its cell alone, and leaves the other's alone. -/
 @[rg_spec] theorem incL_le : (incL : Comp (K (ℕ × ℕ)) Unit) ≤
     Comp.spec fun _ => rgt fstFix sndFix {x | x.2.1 = x.1.1 + 1} := by
   rg_vcgen with grind [incL, fstFix, sndFix]
 
-omit [StateMaps K] [∀ σ, InfiniteSync (K σ) σ] in
+omit [Presheaf K] [∀ σ, InfiniteSync (K σ) σ] in
 @[rg_spec] theorem incR_le : (incR : Comp (K (ℕ × ℕ)) Unit) ≤
     Comp.spec fun _ => rgt sndFix fstFix {x | x.2.2 = x.1.2 + 1} := by
   rg_vcgen with grind [incR, fstFix, sndFix]

@@ -11,6 +11,13 @@ observation may be infinite. Observations of finitely many steps (`FinSteps`) ar
 inductively. Models in which every observation is the limit of its finite prefixes satisfy
 `CompleteSteps`.
 
+This is the step layer of `Obs`. Below it, observations need only concatenate, with linear
+prefixes, left cancellation and relabelling: commands, `⨾`, `⋒` and `∥`, pushing and pulling
+along maps, and subsystems and their images (`Obs.Subsystem`) are all defined there. With
+`StepObs` and `CompleteSteps` together, observations are described as runs (`Obs.Run`) are: a
+start state and a finite or infinite sequence of labelled steps. What the step layer adds is the step commands, atoms and iteration, which the rely-guarantee algebra's
+steps (`RGAlgebra.SyncSteps`) need.
+
 The step command for a label (`Cmd.stepCmd`) takes one terminated step with that label, between
 states related by `r`, and the program step `π r` is the one labelled by the program. A test
 before a step restricts where it starts, and a test after it that it already establishes

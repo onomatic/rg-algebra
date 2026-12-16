@@ -1,4 +1,4 @@
-import RGAlgebra.StateMaps
+import RGAlgebra.Within
 import RGAlgebra.Termination
 
 /-!
