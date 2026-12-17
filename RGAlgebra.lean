@@ -36,6 +36,8 @@ import RGAlgebra.SpecFamily
 import RGAlgebra.PartialWp
 import RGAlgebra.FamilyTriple
 import RGAlgebra.Within
+import RGAlgebra.Stepped
+import RGAlgebra.CompStepped
 import RGAlgebra.GuarSeq
 import RGAlgebra.LocalVar
 import RGAlgebra.LocalRefine

@@ -418,6 +418,46 @@ coupling of `Implements.of_rgt_sim`, whose postcondition obligation now knows th
 Fixing the start is a history variable that never changes, so the statement mentions none of it
 (`exact_implements`).
 
+**Composing function by function (done).** seL4 refines function by function (`corres`), and
+the composite follows from the parts. The analogue here carries an abstract relation to the
+concrete state through the coupling (`transport`): from any abstract state coupled to where the
+concrete one starts, an abstract step of the relation reaches a state coupled to where it ends.
+Carried relations compose (`transport_comp`), so the leaf facts, each concrete function within
+its abstract one carried, give the composite's with no further reasoning about the coupling, and
+the concrete program meets the composed relation by ordinary sequencing.
+
+A summary must record that the program takes a step. The composite of two flips can end where it
+started, so a summary that only gives its relation allows a run with no steps, which no abstract
+run of two increments matches (`twice_not_refl`): runs are compared step by step, and a run that
+does nothing is not a run that does something invisible. The program never ends without a step,
+and its summary says so by weak conjunction with `stepped` (`RGAlgebra/Stepped.lean`): the runs
+that take a program step. Its aborts pass through the weak conjunction, and stepped
+specifications compose (`rgt_stepped_seq`). The rule for such summaries
+(`Implements.of_rgt_stepped`) asks the abstract postcondition only of ends reached through a
+simulation step; to state it, the simulation's steps are steps of coupled pairs (`coupledRunS`
+takes a relation on pairs), so that each can re-establish an invariant. For encapsulated code
+returning values, `ImplementsC.of_transport_stepped_hidden` needs only a coupled start, the
+coupling kept, and the leaf fact `qc b ⊆ transport R (qa b)`. Two increments of the parity bit
+implement two exact increments from the leaf facts alone (`twice_implements`,
+`RGAlgebraTest/DataReifCompose.lean`).
+
+For a specification, taking a step is part of its definition; for a program it is a fact about
+the program, proved from its structure (`RGAlgebra/CompStepped.lean`). A program is *stepped*
+when every run, returning or not, is a stepped run, and does not abort when every run is one of
+`chaos`. An atomic step is stepped, returning at once does not abort, and sequencing a stepped
+program with one that does not abort, either way round, is stepped (`stepped_atomic`,
+`noAbort_pure`, `Stepped.bind_left`, `Stepped.bind_right`). A program's ordinary triple and its
+stepping then give the stepped summary by idempotence of weak conjunction: each run that returns
+is within both (`Comp.Stepped.ret_le_rgt_conj`). So the rule applies to programs with no
+specification written for them: an atomic flip and two of them implement one and two exact
+increments, from the leaf facts, their triples and their structure (`incR_implements`,
+`twiceR_implements`).
+
+Whether a refinement may drop steps is thus a property of the specifications, not the model. An
+abstract specification that allows its hidden work to be skipped says so in its relation, adding
+"do nothing" where that is indistinguishable later; one that does not, requires the concrete
+program to take a step.
+
 Forward simulation is not complete alone. Where the abstract program commits to a choice before
 the concrete one does, as with linearisation points that depend on the future, backward
 simulation or prophecy variables are needed. Neither is built; a model of runs with infinite
