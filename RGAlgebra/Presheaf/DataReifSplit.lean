@@ -1,6 +1,5 @@
 import RGAlgebra.Presheaf.DataReif
 import RGAlgebra.Presheaf.CoupledRef
-import RGAlgebra.Presheaf.Subsystems
 import RGAlgebra.AbortSplit
 
 /-!
@@ -27,7 +26,6 @@ that fail where they do (`CoupledRef.assert_le`).
 
 ## Main results
 
-* `AbortSplit.conj_iter_atom` : conjoining an environment constraint keeps a split.
 * `le_push_of_split` : a split command lifts, with its aborts, along a map of states onto.
 * `Implements.of_split` : data refinement of a split block, by a forward simulation.
 * `CoupledRef.anti`, `CoupledRef.assert_le`.
@@ -40,20 +38,6 @@ namespace RGAlgebra
 open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps Presheaf Optics
 
 universe u v
-
-/-- Conjoining an environment constraint, or any iterated atom, keeps a split: it distributes
-over `⨾`, and is strict for abort. -/
-theorem AbortSplit.conj_iter_atom {α C : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α)]
-    [SyncSteps C α] [Subsystems.{v} C α] {c n a : C} (h : AbortSplit c n a)
-    (g r : Set (α × α)) :
-    AbortSplit (c ⋒ RGAlgebra.iter (atom g r)) (n ⋒ RGAlgebra.iter (atom g r)) (a ⋒ RGAlgebra.iter (atom g r)) := by
-  have key : (a ⨾ ⊤) ⋒ RGAlgebra.iter (atom g r) = (a ⋒ RGAlgebra.iter (atom g r)) ⨾ ⊤ := by
-    rw [conj_comm, Subsystems.iter_atom_conj_seq, conj_abort, conj_comm]
-  refine ⟨?_, conj_mono h.run_le le_rfl, ?_⟩
-  · calc c ⋒ RGAlgebra.iter (atom g r) ≤ (n ⊔ a ⨾ ⊤) ⋒ RGAlgebra.iter (atom g r) := conj_mono h.le le_rfl
-      _ = n ⋒ RGAlgebra.iter (atom g r) ⊔ (a ⋒ RGAlgebra.iter (atom g r)) ⨾ ⊤ := by rw [conj_sup_left, key]
-  · rw [← key]
-    exact conj_mono h.abort_le le_rfl
 
 variable {K : Type → Type u} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Tests (K σ) (Set σ)]
   [∀ σ, SyncSteps (K σ) σ] [Presheaf K]

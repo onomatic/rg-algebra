@@ -43,6 +43,7 @@ import RGAlgebra.GuarSeq
 import RGAlgebra.LocalVar
 import RGAlgebra.LibFree
 import RGAlgebra.LocalRefine
+import RGAlgebra.LocalRefineSplit
 import RGAlgebra.Presheaf.Basic
 import RGAlgebra.Presheaf.DataRef
 import RGAlgebra.Presheaf.Keep
@@ -50,6 +51,7 @@ import RGAlgebra.Presheaf.Subsystems
 import RGAlgebra.Presheaf.CoupledRef
 import RGAlgebra.Presheaf.DataReif
 import RGAlgebra.Presheaf.DataReifSplit
+import RGAlgebra.Presheaf.CoupledRefSim
 import RGAlgebra.Presheaf.DataReifEnv
 import RGAlgebra.Presheaf.Liberation
 import RGAlgebra.RGSpecAttr

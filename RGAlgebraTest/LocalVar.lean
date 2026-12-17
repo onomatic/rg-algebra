@@ -1,5 +1,6 @@
 import Obs.LibRuns
-import RGAlgebra.LocalRefine
+import RGAlgebra.LocalRefineSplit
+import Obs.StepSub
 
 /-!
 # Local variables over runs
@@ -8,7 +9,8 @@ A state of three cells, each a variable: the observable `z` (cell 0), an abstrac
 representation `x` (cell 1) and a concrete one `y` (cell 2). Commands over runs of it have
 liberation with the junction law (`Obs.Cmd.instLiberation`), so the local variable laws and the
 hiding theorem apply to them as stated in the algebra. A doubled counter implements a counter
-with every obligation discharged (`doubled_le`).
+with every obligation discharged (`doubled_le`), and a bounded counter implements one with
+its bounds check, aborting where it does (`bound_le`).
 -/
 
 namespace LocalVarTest
@@ -169,6 +171,98 @@ theorem doubled_le {mc : K} (hmc : mc ≤ rgt (idv yc ∩ idv z) incC incC) :
     · change t xa = s xa + 1
       omega
     · change t z = t xa
+      omega
+
+/-! ### A bounded counter, with its bounds check
+
+Programs rather than specifications, and assertions that fail. The abstract loop checks that the
+counter `x` is below `N`, then adds one; the concrete loop checks that `y` is below `2N`, then
+adds two. Once the count reaches `N` both assertions fail, and both blocks abort there and
+nowhere else. Coupled refinement over the one state compares them step by step
+(`CoupledRefV`), and gives the hiding theorem (`hideV_of_coupledRefV`) for the concrete program,
+which does not mention `x` (`bound_le`). -/
+
+/-- A predicate that looks only at cells other than `i` ignores `i`. -/
+theorem libS_of_eq {i : Fin 3} {p : Set St}
+    (hp : ∀ s s', (∀ j, j ≠ i → s' j = s j) → s ∈ p → s' ∈ p) : libS i p = p := by
+  refine Set.Subset.antisymm ?_ (subset_libS i p)
+  rintro s ⟨t, ht, hst⟩
+  exact hp t s (fun j hj => (vary_eq hst j hj).symm) ht
+
+/-- Add two to `y`, and add one to `x`. -/
+def addY : Set (St × St) := {e | e.2 yc = e.1 yc + 2}
+def addX : Set (St × St) := {e | e.2 xa = e.1 xa + 1}
+
+/-- Concrete: check `y` is below `2N`, then add two. -/
+noncomputable def boundC (N : ℕ) : K := iter (assert {s | s yc < 2 * N} ⨾ atom addY Set.univ)
+
+/-- Abstract: check `x` is below `N`, then add one. -/
+noncomputable def boundA (N : ℕ) : K := iter (assert {s | s xa < N} ⨾ atom addX Set.univ)
+
+/-- **The doubled bounded counter implements the bounded counter**, aborting where it does. -/
+theorem bound_le (N : ℕ) :
+    hideV K yc {s | s yc % 2 = 0} (boundC N) ≤ hideV K xa Set.univ (boundA N) := by
+  have hyC : libS xa {s : St | s yc < 2 * N} = {s | s yc < 2 * N} :=
+    libS_of_eq fun s s' hs h => by
+      change s' yc < 2 * N
+      rw [hs yc (by decide)]
+      exact h
+  have hxA : libS yc {s : St | s xa < N} = {s | s xa < N} :=
+    libS_of_eq fun s s' hs h => by
+      change s' xa < N
+      rw [hs xa (by decide)]
+      exact h
+  have haddY : libR xa addY = addY := libR_of_eq fun s s' t t' hs ht h => by
+    change t' yc = s' yc + 2
+    rw [hs yc (by decide), ht yc (by decide)]
+    exact h
+  have haddX : libR yc addX = addX := libR_of_eq fun s s' t t' hs ht h => by
+    change t' xa = s' xa + 1
+    rw [hs xa (by decide), ht xa (by decide)]
+    exact h
+  -- The abstract block does not mention `y`.
+  have hfreeA : Liberation.Free yc (hideV K xa Set.univ (boundA N)) :=
+    Liberation.Free.lib xa ((free_test (libS_univ yc)).seq
+      ((free_iter ((free_assert hxA).seq (free_atom haddX (libR_univ yc)))).conj
+        (free_iter (free_atom (libR_univ yc) (libR_idv_of_ne (by decide))))))
+  refine (hideV_of_coupledRefV (I := doubled) (gD := addY) (ia := Set.univ) (by decide) ?_ ?_
+    ?_ ((AbortSplit.assert St _).seq (AbortSplit.self _)).iter ?_ ?_
+    (free_iter ((free_assert hyC).seq (free_atom haddY (libR_univ xa)))) haddY ?_ ?_).trans
+    hfreeA.le
+  -- The coupling ignores steps that leave both representations alone.
+  · intro s hs t (hx : t xa = s xa) (hy : t yc = s yc)
+    change t yc = 2 * t xa
+    rw [hx, hy]
+    exact hs
+  -- Each concrete start is coupled by halving `y`.
+  · intro s (hs : s yc % 2 = 0)
+    refine ⟨_, ⟨⟨halve_doubled hs, ?_⟩, trivial⟩, halve_vary s⟩
+    change Function.update s xa (s yc / 2) yc % 2 = 0
+    rw [Function.update_of_ne (show yc ≠ xa by decide)]
+    exact hs
+  -- The concrete starts do not mention `x`.
+  · exact libS_of_eq fun s s' hs h => by
+      change s' yc % 2 = 0
+      rw [hs yc (by decide)]
+      exact h
+  -- What the loop does without aborting, and before aborting, adds two.
+  · rw [guar_eq_iter]
+    exact iter_mono (test_seq_le _ _)
+  · rw [guar_eq_iter]
+    calc _ ≤ iter (atom addY Set.univ) ⨾ (SeqAlgebra.nil : K) := by
+          refine seq_mono (iter_mono (test_seq_le _ _)) (sup_le (test_le_nil _) ?_)
+          exact (seq_mono_right _ bot_le).trans ((SeqAlgebra.seq_nil _).le.trans (test_le_nil _))
+      _ = _ := SeqAlgebra.seq_nil _
+  -- After adding two, `x` can be chosen to couple again.
+  · rintro s (hs : s yc = 2 * s xa) t' (h : t' yc = s yc + 2)
+    exact ⟨_, halve_doubled (by omega), halve_vary t'⟩
+  -- The loops, step by step: the checks fail together, and adding two is adding one.
+  · refine ((CoupledRefV.assert_le ?_).seq (CoupledRefV.atom ?_ fun _ _ => trivial)).iter
+    · intro s (hs : s yc = 2 * s xa) (h : s xa < N)
+      change s yc < 2 * N
+      omega
+    · rintro ⟨s, t⟩ ⟨(h : t yc = s yc + 2), (hs : s yc = 2 * s xa), (ht : t yc = 2 * t xa)⟩
+      change t xa = s xa + 1
       omega
 
 end LocalVarTest

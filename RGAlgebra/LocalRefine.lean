@@ -178,6 +178,47 @@ def coupledVS (x y : V) (I Q0 : Set α) (gD G B : Set (α × α)) : C :=
   τ Q0 ⨾ iter (atom (relOn I ∩ gD ∩ G) (relOn I ∩ idv x ∩ idv y) ⊔
     ε (relOn I ∩ idv x ∩ idv y ∩ B) ⨾ ⊤)
 
+/-- **Lifting a block to coupled runs**, by the junction law: from coupled starts, the concrete
+block's program steps of `gD`, matched by choosing `x`, its environment steps leaving `y` alone,
+and its aborts after such a step of `B`. -/
+theorem le_lib_coupledVS {x y : V} (hxy : x ≠ y) {I ic ia : Set α} {gD G B : Set (α × α)}
+    (hI : ∀ s ∈ I, ∀ t, (s, t) ∈ idv x → (s, t) ∈ idv y → t ∈ I)
+    (hinit : ic ⊆ libS x (I ∩ ic ∩ ia))
+    (hgDf : libR x gD = gD) (hBf : libR x B = B) (hB : B ⊆ idv y)
+    (hsim : ∀ s ∈ I, ∀ t', (s, t') ∈ gD → ∃ t ∈ I, (t', t) ∈ vary x ∧ (s, t) ∈ G) :
+    (τ ic ⨾ iter (atom gD (idv y) ⊔ ε B ⨾ ⊤) : C) ≤
+      lib x (coupledVS x y I (I ∩ ic ∩ ia) gD G B) := by
+  set Q0 := I ∩ ic ∩ ia
+  -- An environment step from a coupled state that leaves `y` alone lifts, keeping `x`.
+  have henv : ∀ s ∈ I, ∀ t', (s, t') ∈ idv y → ∃ t ∈ I, (t', t) ∈ vary x ∧
+      (s, t) ∈ relOn I ∩ idv x ∩ idv y := fun s hs t' ht' => by
+    set t := (Vars.lens x).set t' ((Vars.lens x).get s)
+    have htx : (s, t) ∈ idv x := set_get_mem_idv x s t'
+    have hty : (s, t) ∈ idv y := by
+      change (Vars.lens y).get t = (Vars.lens y).get s
+      rw [get_set_of_ne hxy]
+      exact ht'
+    exact ⟨t, hI s hs t htx hty, vary_set_get x s t', ⟨⟨hs, hI s hs t htx hty⟩, htx⟩, hty⟩
+  have hj := lib_seq_iter_abort_le (C := C) x (τ Q0) I (g := gD) (r := idv y) (b := B)
+    (g' := relOn I ∩ gD ∩ G) (r' := relOn I ∩ idv x ∩ idv y)
+    (b' := relOn I ∩ idv x ∩ idv y ∩ B) hgDf (libR_idv_of_ne hxy) hBf
+    (fun _ he => he.1.2) (fun _ he => he.2)
+    (fun s hs t' ht' => by
+      obtain ⟨t, htI, hvt, hG⟩ := hsim s hs t' ht'
+      refine ⟨t, htI, hvt, ⟨⟨hs, htI⟩, ?_⟩, hG⟩
+      rw [← hgDf]
+      exact ⟨s, t', vary_refl x s, ht', hvt⟩)
+    henv
+    (fun s hs t' ht' => by
+      obtain ⟨t, -, hvt, hst⟩ := henv s hs t' (hB ht')
+      refine ⟨t, hvt, hst, ?_⟩
+      rw [← hBf]
+      exact ⟨s, t', vary_refl x s, ht', hvt⟩)
+  have hQ : (τ Q0 ⨾ τ I : C) = τ Q0 := by
+    rw [test_seq, inf_eq_left.mpr fun s hs => hs.1.1]
+  rw [hQ, lib_test] at hj
+  exact (seq_mono_left (test_mono hinit) _).trans hj
+
 /-- **The hiding theorem, by a forward simulation, for blocks that may abort.** As
 `hideV_of_coupling`, but the concrete block may abort after an environment step of `B`, which
 leaves `y` alone and does not depend on `x` (`hB`, `hBf`); and each concrete program step from a
@@ -196,39 +237,11 @@ theorem hideV_of_sim {x y : V} (hxy : x ≠ y) {I ic ia : Set α} {mc ma : C}
   set X : C := τ ic ⨾ (mc ⋒ demand (idv y))
   set Q0 := I ∩ ic ∩ ia
   set K : C := coupledVS x y I Q0 gD G B
-  -- An environment step from a coupled state that leaves `y` alone lifts, keeping `x`.
-  have henv : ∀ s ∈ I, ∀ t', (s, t') ∈ idv y → ∃ t ∈ I, (t', t) ∈ vary x ∧
-      (s, t) ∈ relOn I ∩ idv x ∩ idv y := fun s hs t' ht' => by
-    set t := (Vars.lens x).set t' ((Vars.lens x).get s)
-    have htx : (s, t) ∈ idv x := set_get_mem_idv x s t'
-    have hty : (s, t) ∈ idv y := by
-      change (Vars.lens y).get t = (Vars.lens y).get s
-      rw [get_set_of_ne hxy]
-      exact ht'
-    exact ⟨t, hI s hs t htx hty, vary_set_get x s t', ⟨⟨hs, hI s hs t htx hty⟩, htx⟩, hty⟩
   -- 1. The concrete block lifts to coupled runs, by the junction law.
-  have hlift : X ≤ lib x K := by
-    have hj := lib_seq_iter_abort_le (C := C) x (τ Q0) I (g := gD) (r := idv y) (b := B)
-      (g' := relOn I ∩ gD ∩ G) (r' := relOn I ∩ idv x ∩ idv y)
-      (b' := relOn I ∩ idv x ∩ idv y ∩ B) hgDf (libR_idv_of_ne hxy) hBf
-      (fun _ he => he.1.2) (fun _ he => he.2)
-      (fun s hs t' ht' => by
-        obtain ⟨t, htI, hvt, hG⟩ := hsim s hs t' ht'
-        refine ⟨t, htI, hvt, ⟨⟨hs, htI⟩, ?_⟩, hG⟩
-        rw [← hgDf]
-        exact ⟨s, t', vary_refl x s, ht', hvt⟩)
-      henv
-      (fun s hs t' ht' => by
-        obtain ⟨t, -, hvt, hst⟩ := henv s hs t' (hB ht')
-        refine ⟨t, hvt, hst, ?_⟩
-        rw [← hBf]
-        exact ⟨s, t', vary_refl x s, ht', hvt⟩)
-    have hQ : (τ Q0 ⨾ τ I : C) = τ Q0 := by
-      rw [test_seq, inf_eq_left.mpr fun s hs => hs.1.1]
-    rw [hQ, lib_test] at hj
+  have hlift : X ≤ lib x K :=
     calc X = τ ic ⨾ X := by rw [← SeqAlgebra.seq_assoc, test_seq, inf_idem]
-      _ ≤ τ (libS x Q0) ⨾ iter (atom gD (idv y) ⊔ ε B ⨾ ⊤) := seq_mono (test_mono hinit) hshape
-      _ ≤ lib x K := hj
+      _ ≤ τ ic ⨾ iter (atom gD (idv y) ⊔ ε B ⨾ ⊤) := seq_mono_right _ hshape
+      _ ≤ lib x K := le_lib_coupledVS hxy hI hinit hgDf hBf hB hsim
   -- 2. Beside itself, it is within the coupled runs: modularity of `⋒`.
   have hfrob : X ≤ lib x (K ⋒ lib x X) := by
     rw [lib_conj]

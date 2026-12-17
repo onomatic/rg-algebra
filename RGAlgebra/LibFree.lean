@@ -16,7 +16,7 @@ local variables uses this for the concrete specification (`RGAlgebra.hideV_of_rg
 ## Main results
 
 * `Liberation.Free.seq`, `free_iter`, `free_fiter`.
-* `free_test`, `free_step`, `free_env`, `free_atom`, `free_chaos`, `free_skip`.
+* `free_test`, `free_step`, `free_env`, `free_atom`, `free_assert`, `free_chaos`, `free_skip`.
 * `free_rgSpec`, `free_pspec`, `free_tspec`, `free_rgt`.
 -/
 
@@ -38,6 +38,12 @@ theorem libR_compl {r : Set (α × α)} (hr : libR x r = r) : libR x rᶜ = rᶜ
   refine Set.Subset.antisymm ?_ (subset_libR x _)
   rintro e ⟨a, b, hea, hab, hbe⟩ he
   exact hab (hr ▸ (⟨e.1, e.2, vary_symm hea, he, vary_symm hbe⟩ : (a, b) ∈ libR x r))
+
+/-- A predicate that ignores `x` does so in its complement. -/
+theorem libS_compl {p : Set α} (hp : libS x p = p) : libS x pᶜ = pᶜ := by
+  refine Set.Subset.antisymm ?_ (subset_libS x _)
+  rintro s ⟨t, ht, hst⟩ hs
+  exact ht (hp ▸ (⟨s, hs, vary_symm hst⟩ : t ∈ libS x p))
 
 /-- And in an intersection with another. -/
 theorem libR_inter {r s : Set (α × α)} (hr : libR x r = r) (hs : libR x s = s) :
@@ -105,6 +111,10 @@ theorem free_atom {g r : Set (α × α)} (hg : libR x g = g) (hr : libR x r = r)
   (free_step hg).sup (free_env hr)
 
 theorem free_top : Free x (⊤ : C) := lib_top x
+
+/-- An assertion of a predicate that ignores `x`. -/
+theorem free_assert {p : Set α} (hp : libS x p = p) : Free x (assert p : C) :=
+  (free_test hp).sup ((free_test (libS_compl hp)).seq free_top)
 
 theorem free_chaos : Free x (chaos : C) := by
   rw [chaos_eq_iter]

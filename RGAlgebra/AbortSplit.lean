@@ -1,4 +1,4 @@
-import RGAlgebra.Within
+import RGAlgebra.Presheaf.Subsystems
 
 /-!
 # Splitting off where a command aborts
@@ -18,9 +18,13 @@ and splits compose by `⨾`, `⊔` and iteration.
 
 * `AbortSplit.self`, `AbortSplit.assert`.
 * `AbortSplit.seq`, `AbortSplit.sup`, `AbortSplit.iter`, `AbortSplit.test_seq`.
+* `AbortSplit.conj_iter_atom` : conjoining an environment constraint keeps a split, when it
+  distributes over `⨾` (`Subsystems`).
 -/
 
 namespace RGAlgebra
+
+universe v
 
 open SeqAlgebra SeqTests RelyGuaranteeAlgebra Steps SyncSteps
 
@@ -86,5 +90,18 @@ theorem AbortSplit.test_seq {c n a : C} (h : AbortSplit c n a) (p : Set α) :
     AbortSplit (τ p ⨾ c) (τ p ⨾ n) (τ p ⨾ a) := by
   have := (AbortSplit.self (τ p : C)).seq h
   rwa [bot_sup_eq] at this
+
+/-- Conjoining an environment constraint, or any iterated atom, keeps a split: it distributes
+over `⨾`, and is strict for abort. -/
+theorem AbortSplit.conj_iter_atom [Subsystems.{v} C α] {c n a : C} (h : AbortSplit c n a)
+    (g r : Set (α × α)) :
+    AbortSplit (c ⋒ RGAlgebra.iter (atom g r)) (n ⋒ RGAlgebra.iter (atom g r)) (a ⋒ RGAlgebra.iter (atom g r)) := by
+  have key : (a ⨾ ⊤) ⋒ RGAlgebra.iter (atom g r) = (a ⋒ RGAlgebra.iter (atom g r)) ⨾ ⊤ := by
+    rw [conj_comm, Subsystems.iter_atom_conj_seq, conj_abort, conj_comm]
+  refine ⟨?_, conj_mono h.run_le le_rfl, ?_⟩
+  · calc c ⋒ RGAlgebra.iter (atom g r) ≤ (n ⊔ a ⨾ ⊤) ⋒ RGAlgebra.iter (atom g r) := conj_mono h.le le_rfl
+      _ = n ⋒ RGAlgebra.iter (atom g r) ⊔ (a ⋒ RGAlgebra.iter (atom g r)) ⨾ ⊤ := by rw [conj_sup_left, key]
+  · rw [← key]
+    exact conj_mono h.abort_le le_rfl
 
 end RGAlgebra

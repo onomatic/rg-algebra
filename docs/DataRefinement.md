@@ -490,12 +490,33 @@ with a bounds check implements a counter with its bounds check, both aborting on
 reaches the bound (`RGAlgebraTest/DataReifAssert.lean`). No new law: the split, the exchange
 law and `Subsystems` were all there.
 
+**Simulation, program against program, and the tactic (done).** `CoupledRef` asks every coupled
+abstract trajectory to be an abstract run, too strong for a relation. `CoupledRefS R G E`
+(`RGAlgebra/Presheaf/CoupledRefSim.lean`) asks it only of the coupled runs whose program steps,
+as steps of pairs, are in `G` and whose environment steps are in `E`: those a forward simulation
+chooses. It is a congruence for `⨾` and iteration (conjoining an iterated atom distributes over
+`⨾`, `Subsystems`), compares steps with steps and assertions with assertions, and gives data
+refinement of blocks with `E` the block's environment (`Implements.of_coupledRefS`). It is not a
+congruence for `∥`: splitting the simulation's steps between threads, each thread's environment
+including the other's program steps, needs a law the algebra lacks (conjoining an iterated atom
+splitting over `∥`). The showcase's sequence numbers implementing an append-only log use it
+(`Showcase/S6_DataRefinement.lean`).
+
+Route A has the same (`RGAlgebra/LocalRefineSplit.lean`): the hiding theorem for split blocks
+(`hideV_of_split`), coupled refinement over one state (`CoupledRefV`), and the bridge
+(`hideV_of_coupledRefV`); a bounded counter with its bounds check is in
+`RGAlgebraTest/LocalVar.lean` (`bound_le`).
+
+`dr_vcgen rel R using rc, gc, qc` handles relational couplings function by function: with the
+whole state hidden it applies `ImplementsC.of_transport_stepped_hidden`, hands the program's
+triple to `rg_vcgen`, proves that it takes a step from its structure (`comp_stepped`), and
+leaves the facts about relations, the leaf fact `qc b ⊆ transport R (qa b)` among them.
+
 **Limitations and what remains.**
 
 - Negative tests need the `Obs` model (a wrong implementation must fail there).
-- Still to do: connecting `CoupledRef` to `ImplementsE` (done for `Implements`), the same split
-  rule for route A (local blocks), `Implements.of_rgt` with explicit
-  environments, `Implements.of_rgt_sim` in `dr_vcgen` (relational couplings are proved with the
-  rule directly), a simulation version of `CoupledRef` (which still quantifies over every coupled
-  abstract trajectory), history ghosts beyond the start (`of_rgt_inv` covers invariants over the initial state),
-  and backward simulation.
+- Still to do: connecting `CoupledRef` to `ImplementsE` (done for `Implements`),
+  `Implements.of_rgt` with explicit environments, `CoupledRefS` for `∥` (needs a law),
+  `dr_vcgen rel` for blocks with an observable part beyond the transport rule's conditions,
+  history ghosts beyond the start (`of_rgt_inv` covers invariants over the initial state), and
+  backward simulation.

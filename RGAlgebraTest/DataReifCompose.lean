@@ -19,7 +19,8 @@ seL4: the refinement of a program built from functions follows from a fact about
   gives the data refinement (`inc_implements`, `twice_implements`).
 
 The same holds for the program itself, an atomic flip (`incR_implements`, `twiceR_implements`):
-that it takes a step is proved from its structure rather than assumed.
+that it takes a step is proved from its structure rather than assumed. `dr_vcgen rel` does this
+given the coupling and the concrete summary, leaving facts about relations.
 
 Each concrete function's specification records that it takes a step before it returns
 (`RGAlgebra.stepped`), and stepped specifications compose. Without it the composite fails
@@ -174,6 +175,25 @@ theorem twiceR_implements (ra : Set (ℕ × ℕ)) :
   ImplementsC.of_transport_stepped_hidden R (fun c _ => ⟨_, trivial, coupled c⟩)
     (Comp.Stepped.ret_le_rgt_conj twiceR_le twiceR_stepped)
     (fun _ _ _ _ => rfl) (fun _ c' _ _ _ => ⟨_, coupled c'⟩) twice_within
+
+/-- **The same, by `dr_vcgen rel`.** Given the coupling and the concrete summary, the tactic
+hands the program to `rg_vcgen`, proves that it takes a step from its structure, and leaves the
+facts about relations. -/
+example (ra : Set (ℕ × ℕ)) :
+    ImplementsC (hiddenLens Bool) Set.univ (twiceR : Comp (K Bool) Bool) (hiddenLens ℕ)
+      Set.univ (Comp.spec fun b => rgt ra Set.univ (qaTwo b)) := by
+  dr_vcgen rel R using (Set.diagonal Bool), Set.univ, qcTwo
+  case hinit => exact fun c _ => ⟨_, trivial, coupled c⟩
+  -- Two flips: the program's triple.
+  case vc =>
+    intro s a y h₁ a' y' h₂
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h₁
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h₂
+    exact ⟨!s, !s, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
+  case hr => exact fun _ _ _ _ => rfl
+  case hgD => exact fun _ c' _ _ _ => ⟨_, coupled c'⟩
+  -- The leaf facts, composed.
+  case hqc => exact twice_within
 
 /-- **Why the summary must record a step.** The composite's relation can end where it started, two
 flips, while the abstract composite cannot, two increments. Without `stepped`, a run of the
