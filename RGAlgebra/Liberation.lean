@@ -233,7 +233,9 @@ rely-guarantee algebra*), relative to a predicate `Q`: liberation commutes with 
 steps free of `x`, when each of those steps from a state of `Q` lifts, up to `x`, to a hidden
 step into `Q`, and the hidden steps are among them. With it a local variable can be hidden one
 block at a time (`RGAlgebra.LocalVar`). It is not among Meinicke and Hayes's laws for
-liberation, so it is a class of its own. -/
+liberation, so it is a class of its own. With it comes the same for runs that abort, which
+follows from their stage laws (`lib_seq_top`), and liberating a sequence lies within the
+sequence of liberations (`lib_seq_le`), which also follows from them. -/
 class LiberationJunction (C : Type*) (α : outParam (Type u)) (V : Type v)
     [RelyGuaranteeAlgebra C] [Tests C (Set α)] [SyncSteps C α] [Vars α V]
     extends Liberation C α V where
@@ -249,6 +251,12 @@ class LiberationJunction (C : Type*) (α : outParam (Type u)) (V : Type v)
     (hg : ∀ s ∈ Q, ∀ t', (s, t') ∈ g → ∃ t, (t', t) ∈ vary x ∧ (s, t) ∈ g')
     (hr : ∀ s ∈ Q, ∀ t', (s, t') ∈ r → ∃ t, (t', t) ∈ vary x ∧ (s, t) ∈ r') :
     lib x (c ⨾ τ Q) ⨾ atom g r ≤ lib x (c ⨾ τ Q ⨾ atom g' r')
+  /-- Liberating a sequence lies within the sequence of liberations. With liberation's stages
+  it is a theorem (`LiberationStages.lib_seq_le`). -/
+  lib_seq_le (x : V) (c d : C) : lib x (c ⨾ d) ≤ lib x c ⨾ lib x d
+  /-- Aborting after a liberated run lifts: an abort has no state for `x` to vary in. With
+  liberation's stages it is a theorem (`lib_seq_lib` and `lib_top`). -/
+  lib_seq_top (x : V) (c : C) : lib x c ⨾ ⊤ ≤ lib x (c ⨾ ⊤)
 
 namespace Liberation
 
@@ -384,6 +392,11 @@ theorem lib_lib_seq (x : V) (c d : C) : lib x (lib x c ⨾ d) = lib x c ⨾ lib 
   refine le_antisymm ((lib_seq_le x (lib x c) d).trans (by rw [lib_idem])) ?_
   rw [← lib_last_seq]
   exact lib_mono x (seq_mono_left (last_le_lib x c) _)
+
+/-- Aborting after a liberated run lifts: so the stage laws give the junction class's
+`LiberationJunction.lib_seq_top`. -/
+theorem lib_seq_top (x : V) (c : C) : lib x c ⨾ ⊤ ≤ lib x (c ⨾ ⊤) := by
+  rw [← lib_top x, lib_seq_lib, lib_top]
 
 theorem Free.seq {x : V} {c d : C} (hc : Free x c) (hd : Free x d) : Free x (c ⨾ d) := by
   unfold Free at *

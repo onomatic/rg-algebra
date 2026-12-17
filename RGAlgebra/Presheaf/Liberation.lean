@@ -264,11 +264,24 @@ theorem cyl_seq_atom_le (x : V) (c : K σ) (Q : Set σ) {g r g' r' : Set (σ × 
   exact (pull (rest x)).map_mono (push_seq_atom_le (rest x) (rest_surjective x) Q _ _ g' r'
     (lift_rest_atom hgf hg) (lift_rest_atom hrf hr) c)
 
+/-- Liberating a sequence lies within the sequence of liberations: pushing forward is lax. -/
+theorem cyl_seq_le (x : V) (c d : K σ) : cyl x (c ⨾ d) ≤ cyl x c ⨾ cyl x d := by
+  rw [cyl, cyl, cyl, ← (pull (rest x)).map_seq]
+  exact (pull (rest x)).map_mono (push_seq_le (rest x) c d)
+
+/-- Aborting after a liberated run lifts, from the presheaf's. -/
+theorem cyl_seq_top (x : V) (c : K σ) : cyl x c ⨾ ⊤ ≤ cyl x (c ⨾ ⊤) := by
+  calc cyl x c ⨾ ⊤ = pull (rest x) (push (rest x) c ⨾ ⊤) := by
+        rw [cyl, (pull (rest x)).map_seq, pull_top]
+    _ ≤ cyl x (c ⨾ ⊤) := (pull (rest x)).map_mono (push_seq_top (rest x) (rest_surjective x) c)
+
 /-- With the junction law, from the presheaf's. -/
 @[reducible] def liberationJunction (hK : CylLaws K σ V) : LiberationJunction (K σ) σ V where
   toLiberation := liberation hK
   lib_seq_iter := cyl_seq_iter
   lib_seq_atom_le := cyl_seq_atom_le
+  lib_seq_le := cyl_seq_le
+  lib_seq_top := cyl_seq_top
 
 end Cyl
 

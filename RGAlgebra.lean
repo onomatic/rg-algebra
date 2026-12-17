@@ -40,6 +40,7 @@ import RGAlgebra.Stepped
 import RGAlgebra.CompStepped
 import RGAlgebra.GuarSeq
 import RGAlgebra.LocalVar
+import RGAlgebra.LibFree
 import RGAlgebra.LocalRefine
 import RGAlgebra.Presheaf.Basic
 import RGAlgebra.Presheaf.DataRef

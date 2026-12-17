@@ -154,7 +154,28 @@ forward:
 2. Frobenius is modularity of `⋒`, law (65);
 3. composing the two pushes is commuting the two liberations, law (21).
 
-`RGAlgebraTest/LocalVar.lean` checks that commands over runs of three cells get all of this.
+**Also built:** aborting blocks, simulation and a rely-guarantee rule, as in route B.
+
+- `lib_seq_iter_abort_le`: the junction law for runs that may abort after an environment step,
+  from the junction laws for steps.
+- `hideV_of_sim`: the hiding theorem for blocks that may abort, where only the coupled runs a
+  forward simulation chooses need be abstract runs. `hideV_of_coupling` is its special case.
+- `hideV_of_rgt`, `hideV_le_of_rgt`: the rely-guarantee rule. It asks only facts about
+  relations: the coupling is reachable and ignores steps that leave both representations alone,
+  the concrete rely allows what the abstract one does, each concrete guarantee step is matched by
+  an abstract one, and the postconditions agree at coupled ends.
+- `free_rgt` (`RGAlgebra/LibFree.lean`): a rely-guarantee specification that does not mention
+  `x` is free of it. The rule uses this for the concrete specification.
+
+These need two more laws in the junction class, both theorems under Meinicke and Hayes's stage
+laws and both proved in the presheaf instance:
+
+- `lib_seq_le`: liberating a sequence lies within the sequence of liberations (pushing forward
+  is lax);
+- `lib_seq_top`: aborting after a liberated run lifts (the presheaf's `push_seq_top`).
+
+`RGAlgebraTest/LocalVar.lean` checks that commands over runs of three cells get all of this. A
+doubled counter implements a counter, with every obligation discharged (`doubled_le`).
 
 ### B. Across state types, in the presheaf layer
 
@@ -186,12 +207,6 @@ over one state with lenses, or when the result must hold in any model of the alg
 
 ## 6. What is left
 
-- **More of route A.** The presheaf route has more than the bare hiding theorem; route A
-  needs the same:
-  - blocks that abort after an environment step (the presheaf's `push_seq_iter_abort_le`, here
-    from the one-step junction law);
-  - a rely-guarantee rule like `Implements.of_rgt`;
-  - an example where the obligations are discharged, not just assumed.
 - **`LiberationStages` in the runs model.** First-state and last-state liberation change one end
   of a run only. That is not a relabelling of states, so it is a new construction in `Obs`, for
   runs at least. Until it is built, the stages class has no model in the library.

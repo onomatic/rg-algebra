@@ -312,4 +312,30 @@ theorem iter_abort_le_conj {G E B : Set (α × α)} (hB : B ⊆ E) :
 
 end AbortIter
 
+/-- A termination specification beside runs staying in `G` only meets its relation between
+states of `G`. -/
+theorem tspec_conj_within_le {α' C : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α')]
+    [SyncSteps C α'] {q q' : Set (α' × α')} {G : Set α'} {W : C} (hW : W ≤ within G)
+    (hq : q ∩ relOn G ⊆ q') : (tspec q : C) ⋒ W ≤ tspec q' := by
+  have hpspec : (pspec q : C) ⋒ W ≤ pspec q' :=
+    (conj_mono_right _ (hW.trans (within_le_pspec G))).trans
+      ((conj_pspec_pspec _ _).le.trans (pspec_mono hq))
+  rw [tspec, tspec, conj_assoc, conj_comm terminate, ← conj_assoc]
+  exact conj_mono hpspec le_rfl
+
+/-- A termination specification beside runs staying in `G` and taking steps whose chains are
+in `S` only meets its relation between states of `G` related by `S`. -/
+theorem tspec_conj_run_le {α' C : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α')]
+    [SyncSteps C α'] {q q' S : Set (α' × α')} {G : Set α'} {W : C} (hW : W ≤ within G)
+    (hS : W ≤ pspec S) (hq : q ∩ relOn G ∩ S ⊆ q') : (tspec q : C) ⋒ W ≤ tspec q' := by
+  have hpspec : (pspec q : C) ⋒ W ≤ pspec q' :=
+    calc (pspec q : C) ⋒ W = pspec q ⋒ (W ⋒ W) := by rw [conj_idem]
+      _ ≤ pspec q ⋒ (pspec (relOn G) ⋒ pspec S) :=
+          conj_mono le_rfl (conj_mono (hW.trans (within_le_pspec G)) hS)
+      _ ≤ pspec q' := by
+          rw [conj_pspec_pspec, conj_pspec_pspec, ← Set.inter_assoc]
+          exact pspec_mono hq
+  rw [tspec, tspec, conj_assoc, conj_comm terminate, ← conj_assoc]
+  exact conj_mono hpspec le_rfl
+
 end RGAlgebra
