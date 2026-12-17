@@ -464,12 +464,37 @@ simulation or prophecy variables are needed. Neither is built; a model of runs w
 runs as observations of their own would need a finiteness condition and König's lemma for
 backward simulation.
 
+**Assertions, and coupled refinement of blocks (done).** The rules above let the concrete block
+abort only after an environment step its rely does not allow, and their coupled runs abort there
+whatever the concrete program does, so the abstract block must abort there too. That suits a
+rely, which is the same everywhere, but not an assertion, which fails at one point of the
+program. Bounding where the concrete block may abort by a set of states would ask the abstract
+block to abort at those states wherever it reaches them.
+
+Instead the concrete block is split (`RGAlgebra/AbortSplit.lean`) into what it does without
+aborting and the runs after which it aborts, both behaviours of it: `c ≤ n ⊔ a ⨾ ⊤`, `n ≤ c`,
+`a ⨾ ⊤ ≤ c`. Splits follow program structure: an assertion splits into its test and the test's
+complement, and splits compose by `⨾`, `⊔` and iteration; conjoining the block's environment
+keeps a split, since it distributes over `⨾` (`Subsystems`). Both parts lift to coupled runs
+that never abort on their own, and the abort after the second is carried along by weak
+conjunction, strict for abort: `(c ⋒ d) ⨾ ⊤ ≤ c ⋒ (d ⨾ ⊤)`, from the exchange law
+(`le_push_of_split`). So the abstract block need abort only where the concrete one does
+(`Implements.of_split`, `RGAlgebra/Presheaf/DataReifSplit.lean`).
+
+With it, coupled refinement of the programs gives data refinement of the blocks
+(`Implements.of_coupledRef`): the concrete program splits into steps that keep the coupling,
+and `CoupledRef` holds under the coupling restricted to states with the same observable part.
+`CoupledRef` is a congruence, so the programs are compared thread by thread and step by step,
+and assertions by assertions failing where they do (`CoupledRef.assert_le`). A doubled counter
+with a bounds check implements a counter with its bounds check, both aborting once the count
+reaches the bound (`RGAlgebraTest/DataReifAssert.lean`). No new law: the split, the exchange
+law and `Subsystems` were all there.
+
 **Limitations and what remains.**
 
 - Negative tests need the `Obs` model (a wrong implementation must fail there).
-- Still to do: connecting `CoupledRef` to `Implements` and `ImplementsE` at the block (so a
-  block whose body is refined thread by thread implements the abstract block, and assertions
-  discharged by `CoupledRef.assert` leave the block), `Implements.of_rgt` with explicit
+- Still to do: connecting `CoupledRef` to `ImplementsE` (done for `Implements`), the same split
+  rule for route A (local blocks), `Implements.of_rgt` with explicit
   environments, `Implements.of_rgt_sim` in `dr_vcgen` (relational couplings are proved with the
   rule directly), a simulation version of `CoupledRef` (which still quantifies over every coupled
   abstract trajectory), history ghosts beyond the start (`of_rgt_inv` covers invariants over the initial state),

@@ -228,37 +228,21 @@ theorem coupledRun_eq (R : Set (γ × α)) (B : Set (γ × γ)) (Q : Set (U × �
   rw [coupledRunS, relPre_univ, Set.inter_univ]
   rfl
 
-/-- **Data refinement by a forward simulation.** Suppose:
-
-* `hR` : changing the observable part keeps the coupling;
-* `hinit` : each concrete start is coupled to an abstract one;
-* `hshape` : the concrete block takes program steps of `gD`, and aborts only after an
-  environment step of `B`, which changes only the observable part (`hB`);
-* `hsim` : from coupled states, each program step of `gD` is matched by an abstract step of `GA`
-  to a state coupled to the new concrete one;
-* `hint` : pulled up to coupled runs whose abstract program steps are those of `GA`, the concrete
-  block is the abstract block pulled up.
-
-Then the concrete data structure implements the abstract one. The abstract witness is chosen a
-step at a time, so a coupling may relate a concrete state to many abstract ones: only the runs
-the simulation chooses need be abstract runs. -/
-theorem Implements.of_sim [Nonempty γ] [Nonempty α] (R : Set (γ × α))
-    (G2 : Set ((γ × α) × (γ × α)))
-    {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α} {gD B : Set (γ × γ)}
+/-- **Lifting a block to coupled runs.** From coupled starts, the concrete block's program steps
+of `gD`, matched by a forward simulation, its environment's steps changing the observable part,
+and its aborts after an environment step of `B`, lift to coupled runs. -/
+theorem le_push_coupledRunS [Nonempty γ] [Nonempty α] (R : Set (γ × α))
+    (G2 : Set ((γ × α) × (γ × α))) {ic : Set γ} {ia : Set α} {gD B : Set (γ × γ)}
     (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
     (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a) (hB : B ⊆ obsOnly vc)
-    (hshape : τ ic ⨾ (mc ⋒ hideEnv K vc) ≤ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤))
     (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
-      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2)
-    (hint : pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ hideEnv K vc)) ⋒
-        coupledRunS vc va R G2 B (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ≤
-      pull (aOf va) (τ ia ⨾ (ma ⋒ hideEnv K va))) :
-    Implements vc ic mc va ia ma := by
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2) :
+    (τ ic ⨾ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤) : K γ) ≤
+      push (cOf (α := α) vc)
+        (coupledRunS vc va R G2 B (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia)) := by
   set Rp := cpl vc va R
   set Q0 := Rp ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia
-  set X : K γ := τ ic ⨾ (mc ⋒ hideEnv K vc)
   have hpc := cOf_surjective (α := α) vc
-  have hpa := aOf_surjective (γ := γ) va
   -- Coupled states share their observable part.
   have hRp : ∀ p ∈ Rp, vc.get (cOf vc p) = va.get (aOf va p) := fun p _ => by
     change vc.get (vc.set p.2.1 p.1) = va.get (va.set p.2.2 p.1)
@@ -322,14 +306,46 @@ theorem Implements.of_sim [Nonempty γ] [Nonempty α] (R : Set (γ × α))
     · change aOf va _ ∈ ia
       rw [ha']
       exact ha
-  have hlift : X ≤ push (cOf (α := α) vc) (coupledRunS vc va R G2 B Q0) := by
-    have h := push_seq_iter_abort_le (cOf vc) hpc Rp hlift_prog hlift_env hlift_ab
-      (τ Q0 : K (U × γ × α))
-    rw [htQ] at h
+  have h := push_seq_iter_abort_le (cOf vc) hpc Rp hlift_prog hlift_env hlift_ab
+    (τ Q0 : K (U × γ × α))
+  rw [htQ] at h
+  exact (seq_mono_left hstart _).trans h
+
+/-- **Data refinement by a forward simulation.** Suppose:
+
+* `hR` : changing the observable part keeps the coupling;
+* `hinit` : each concrete start is coupled to an abstract one;
+* `hshape` : the concrete block takes program steps of `gD`, and aborts only after an
+  environment step of `B`, which changes only the observable part (`hB`);
+* `hsim` : from coupled states, each program step of `gD` is matched by an abstract step of `GA`
+  to a state coupled to the new concrete one;
+* `hint` : pulled up to coupled runs whose abstract program steps are those of `GA`, the concrete
+  block is the abstract block pulled up.
+
+Then the concrete data structure implements the abstract one. The abstract witness is chosen a
+step at a time, so a coupling may relate a concrete state to many abstract ones: only the runs
+the simulation chooses need be abstract runs. -/
+theorem Implements.of_sim [Nonempty γ] [Nonempty α] (R : Set (γ × α))
+    (G2 : Set ((γ × α) × (γ × α)))
+    {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α} {gD B : Set (γ × γ)}
+    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a) (hB : B ⊆ obsOnly vc)
+    (hshape : τ ic ⨾ (mc ⋒ hideEnv K vc) ≤ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤))
+    (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2)
+    (hint : pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ hideEnv K vc)) ⋒
+        coupledRunS vc va R G2 B (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ≤
+      pull (aOf va) (τ ia ⨾ (ma ⋒ hideEnv K va))) :
+    Implements vc ic mc va ia ma := by
+  set X : K γ := τ ic ⨾ (mc ⋒ hideEnv K vc)
+  have hpc := cOf_surjective (α := α) vc
+  -- 1. The concrete block lifts to coupled runs.
+  have hlift : X ≤ push (cOf (α := α) vc)
+      (coupledRunS vc va R G2 B (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia)) :=
     calc X = τ ic ⨾ X := by rw [← SeqAlgebra.seq_assoc, test_seq, inf_idem]
-      _ ≤ push (cOf (α := α) vc) (τ Q0) ⨾ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤) :=
-          seq_mono hstart hshape
-      _ ≤ push (cOf (α := α) vc) (coupledRunS vc va R G2 B Q0) := h
+      _ ≤ τ ic ⨾ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤) := seq_mono_right _ hshape
+      _ ≤ _ := le_push_coupledRunS vc va R G2 hR hinit hB hsim
+  set Q0 := cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia
   -- 2. The coupled runs of the concrete block are the abstract block's.
   have hfrob : X ≤ push (cOf (α := α) vc) (coupledRunS vc va R G2 B Q0 ⋒ pull (cOf (α := α) vc) X) := by
     rw [push_conj_pull _ hpc]

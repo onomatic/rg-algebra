@@ -18,6 +18,7 @@ import RGAlgebraTest.GuarSplit
 import RGAlgebraTest.LocalVar
 import RGAlgebraTest.DataReifParity
 import RGAlgebraTest.DataReifCompose
+import RGAlgebraTest.DataReifAssert
 
 /-!
 # What the library rests on

@@ -150,15 +150,20 @@ section AbortIter
 
 variable {α : Type*} {C : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α)] [SyncSteps C α]
 
+/-- Iterating `a` or `e` after which anything may happen is iterating `a`, then possibly `e`
+and the abort. -/
+theorem iter_sup_seq_abort_le (a e : C) : iter (a ⊔ e ⨾ ⊤) ≤ iter a ⨾ (nil ⊔ e ⨾ ⊤) := by
+  refine iter_induct ?_
+  conv_lhs => rw [iter_unfold]
+  rw [seq_sup_left, SeqAlgebra.seq_assoc e ⊤, abort_seq]
+  exact sup_le (le_sup_of_le_left le_sup_left)
+    (sup_le le_sup_right (le_sup_of_le_left le_sup_right))
+
 /-- Iterating `a` or an environment step of `b` after which anything may happen is iterating
 `a`, then possibly such a step. -/
 theorem iter_sup_abort_le (a : C) (b : Set (α × α)) :
-    iter (a ⊔ ε b ⨾ ⊤) ≤ iter a ⨾ (nil ⊔ ε b ⨾ ⊤) := by
-  refine iter_induct ?_
-  conv_lhs => rw [iter_unfold]
-  rw [seq_sup_left, SeqAlgebra.seq_assoc (ε b) ⊤, abort_seq]
-  exact sup_le (le_sup_of_le_left le_sup_left)
-    (sup_le le_sup_right (le_sup_of_le_left le_sup_right))
+    iter (a ⊔ ε b ⨾ ⊤) ≤ iter a ⨾ (nil ⊔ ε b ⨾ ⊤) :=
+  iter_sup_seq_abort_le a (ε b)
 
 /-- To bound such an iteration: bound the iteration of `a`, and the aborting step, by something
 closed under `a` in front. -/
