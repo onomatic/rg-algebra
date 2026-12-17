@@ -99,6 +99,25 @@ theorem block_mono [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) {c d : K 
     block v init c ≤ block v init d :=
   push_mono _ (seq_mono_right _ (conj_mono h le_rfl))
 
+/-- A block from more initial states can do more. -/
+theorem block_init_mono [Nonempty σ] (v : LawfulLens σ U) {init init' : Set σ}
+    (h : init ⊆ init') (c : K σ) : block v init c ≤ block v init' c :=
+  push_mono _ (seq_mono_left (test_mono h) _)
+
+/-- A block is the join of the blocks from each of its initial states. -/
+theorem block_le_of_points [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) (c : K σ) {d : K U}
+    (h : ∀ s ∈ init, block v {s} c ≤ d) : block v init c ≤ d := by
+  rw [block, gc, ← iSup_test_singleton_seq (τ init ⨾ (c ⋒ hideEnv K v))]
+  refine iSup_le fun s => ?_
+  rw [← SeqAlgebra.seq_assoc, test_seq]
+  by_cases hs : s ∈ init
+  · rw [show ({s} : Set σ) ⊓ init = {s} from
+      Set.inter_eq_left.mpr (Set.singleton_subset_iff.mpr hs)]
+    exact (gc _ _ _).mp (h s hs)
+  · rw [show ({s} : Set σ) ⊓ init = ⊥ from (Set.disjoint_singleton_left.mpr hs).eq_bot, test_bot,
+      magic_seq]
+    exact bot_le
+
 /-- The lens onto all of the state: nothing hidden. -/
 def wholeLens (σ : Type) : LawfulLens σ σ where
   get := id
@@ -189,26 +208,41 @@ def coupledRun (R : Set (γ × α)) (B : Set (γ × γ)) (Q : Set (U × γ × α
   τ Q ⨾ iter (atom (relOn (cpl vc va R)) (relOn (cpl vc va R) ∩ hidFix) ⊔
     ε (relOn (cpl vc va R) ∩ hidFix ∩ relPre (cOf vc) B) ⨾ ⊤)
 
-/-- **Data refinement by a coupling.** Suppose:
+/-- Coupled runs from `Q` whose program steps are abstract steps of `GA`: those a forward
+simulation chooses, one step at a time. -/
+def coupledRunS (R : Set (γ × α)) (GA : Set (α × α)) (B : Set (γ × γ)) (Q : Set (U × γ × α)) :
+    K (U × γ × α) :=
+  τ Q ⨾ iter (atom (relOn (cpl vc va R) ∩ relPre (aOf va) GA) (relOn (cpl vc va R) ∩ hidFix) ⊔
+    ε (relOn (cpl vc va R) ∩ hidFix ∩ relPre (cOf vc) B) ⨾ ⊤)
+
+theorem coupledRun_eq (R : Set (γ × α)) (B : Set (γ × γ)) (Q : Set (U × γ × α)) :
+    (coupledRun vc va R B Q : K (U × γ × α)) = coupledRunS vc va R Set.univ B Q := by
+  rw [coupledRunS, relPre_univ, Set.inter_univ]
+  rfl
+
+/-- **Data refinement by a forward simulation.** Suppose:
 
 * `hR` : changing the observable part keeps the coupling;
 * `hinit` : each concrete start is coupled to an abstract one;
-* `hshape` : the concrete block takes program steps of `gD`, which keep the concrete state
-  coupled (`hgD`), and aborts only after an environment step of `B`, which changes only the
-  observable part (`hB`);
-* `hint` : pulled up to coupled states and kept coupled at every step, the concrete block is
-  the abstract block pulled up.
+* `hshape` : the concrete block takes program steps of `gD`, and aborts only after an
+  environment step of `B`, which changes only the observable part (`hB`);
+* `hsim` : from coupled states, each program step of `gD` is matched by an abstract step of `GA`
+  to a state coupled to the new concrete one;
+* `hint` : pulled up to coupled runs whose abstract program steps are those of `GA`, the concrete
+  block is the abstract block pulled up.
 
-Then the concrete data structure implements the abstract one. This is Meinicke, Hayes and
-Jones's Theorem 1, with `hint` their (69). -/
-theorem Implements.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α)) {ic : Set γ}
-    {ia : Set α} {mc : K γ} {ma : K α} {gD B : Set (γ × γ)}
+Then the concrete data structure implements the abstract one. The abstract witness is chosen a
+step at a time, so a coupling may relate a concrete state to many abstract ones: only the runs
+the simulation chooses need be abstract runs. -/
+theorem Implements.of_sim [Nonempty γ] [Nonempty α] (R : Set (γ × α)) (GA : Set (α × α))
+    {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α} {gD B : Set (γ × γ)}
     (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
     (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a) (hB : B ⊆ obsOnly vc)
     (hshape : τ ic ⨾ (mc ⋒ hideEnv K vc) ≤ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤))
-    (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R)
+    (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ (a, a') ∈ GA)
     (hint : pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ hideEnv K vc)) ⋒
-        coupledRun vc va R B (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ≤
+        coupledRunS vc va R GA B (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ≤
       pull (aOf va) (τ ia ⨾ (ma ⋒ hideEnv K va))) :
     Implements vc ic mc va ia ma := by
   set Rp := cpl vc va R
@@ -242,16 +276,22 @@ theorem Implements.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α)) 
     change (cOf vc p, cOf vc p') ∈ B
     rw [hp'y]
     exact hy
-  -- A program step from a coupled state to a coupled concrete state lifts.
+  -- A program step from a coupled state lifts, the simulation choosing the abstract step.
   have hlift_prog : ∀ p ∈ Rp, ∀ y, (cOf vc p, y) ∈ gD →
-      ∃ p' ∈ Rp, cOf vc p' = y ∧ (p, p') ∈ relOn Rp := by
+      ∃ p' ∈ Rp, cOf vc p' = y ∧ (p, p') ∈ relOn Rp ∩ relPre (aOf va) GA := by
     intro p hp y hy
-    obtain ⟨a, hya, hyg⟩ := hgD _ _ hy ⟨aOf va p, hp, hRp p hp⟩
+    obtain ⟨a, hya, hyg, hGA⟩ := hsim _ _ _ hp (hRp p hp) hy
+    have ha : aOf va ((vc.get y, y, a) : U × γ × α) = a := by
+      change va.set a (vc.get y) = a
+      rw [hyg, va.set_get]
     have hp' : ((vc.get y, y, a) : U × γ × α) ∈ Rp := by
-      change (vc.set y (vc.get y), va.set a (vc.get y)) ∈ R
-      rw [vc.set_get, hyg, va.set_get]
+      change (vc.set y (vc.get y), aOf va ((vc.get y, y, a) : U × γ × α)) ∈ R
+      rw [vc.set_get, ha]
       exact hya
-    exact ⟨(vc.get y, y, a), hp', vc.set_get y, hp, hp'⟩
+    refine ⟨(vc.get y, y, a), hp', vc.set_get y, ⟨hp, hp'⟩, ?_⟩
+    change (aOf va p, aOf va ((vc.get y, y, a) : U × γ × α)) ∈ GA
+    rw [ha]
+    exact hGA
   have htQ : (τ Q0 ⨾ τ Rp : K (U × γ × α)) = τ Q0 := by
     rw [test_seq, inf_eq_left.mpr fun p hp => hp.1.1]
   -- 1. The concrete block lifts to coupled runs.
@@ -272,34 +312,63 @@ theorem Implements.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α)) 
     · change aOf va _ ∈ ia
       rw [ha']
       exact ha
-  have hlift : X ≤ push (cOf (α := α) vc) (coupledRun vc va R B Q0) := by
+  have hlift : X ≤ push (cOf (α := α) vc) (coupledRunS vc va R GA B Q0) := by
     have h := push_seq_iter_abort_le (cOf vc) hpc Rp hlift_prog hlift_env hlift_ab
       (τ Q0 : K (U × γ × α))
     rw [htQ] at h
     calc X = τ ic ⨾ X := by rw [← SeqAlgebra.seq_assoc, test_seq, inf_idem]
       _ ≤ push (cOf (α := α) vc) (τ Q0) ⨾ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤) :=
           seq_mono hstart hshape
-      _ ≤ push (cOf (α := α) vc) (coupledRun vc va R B Q0) := h
+      _ ≤ push (cOf (α := α) vc) (coupledRunS vc va R GA B Q0) := h
   -- 2. The coupled runs of the concrete block are the abstract block's.
-  have hfrob : X ≤ push (cOf (α := α) vc) (coupledRun vc va R B Q0 ⋒ pull (cOf (α := α) vc) X) := by
+  have hfrob : X ≤ push (cOf (α := α) vc) (coupledRunS vc va R GA B Q0 ⋒ pull (cOf (α := α) vc) X) := by
     rw [push_conj_pull _ hpc]
     calc X = X ⋒ X := (conj_idem X).symm
       _ ≤ _ := conj_mono hlift le_rfl
-  have hint' : push (aOf va) (coupledRun vc va R B Q0 ⋒ pull (cOf (α := α) vc) X) ≤
+  have hint' : push (aOf va) (coupledRunS vc va R GA B Q0 ⋒ pull (cOf (α := α) vc) X) ≤
       τ ia ⨾ (ma ⋒ hideEnv K va) := by
     rw [gc, conj_comm]
     exact hint
   -- 3. Pushed down to the observable part along either projection.
   calc block vc ic mc = push vc.get X := rfl
     _ ≤ push vc.get
-          (push (cOf (α := α) vc) (coupledRun vc va R B Q0 ⋒ pull (cOf (α := α) vc) X)) :=
+          (push (cOf (α := α) vc) (coupledRunS vc va R GA B Q0 ⋒ pull (cOf (α := α) vc) X)) :=
         push_mono _ hfrob
-    _ = push Prod.fst (coupledRun vc va R B Q0 ⋒ pull (cOf (α := α) vc) X) := by
+    _ = push Prod.fst (coupledRunS vc va R GA B Q0 ⋒ pull (cOf (α := α) vc) X) := by
         rw [← push_comp, get_comp_cOf vc]
     _ = push va.get
-          (push (aOf va) (coupledRun vc va R B Q0 ⋒ pull (cOf (α := α) vc) X)) := by
+          (push (aOf va) (coupledRunS vc va R GA B Q0 ⋒ pull (cOf (α := α) vc) X)) := by
         rw [← push_comp, get_comp_aOf va]
     _ ≤ block va ia ma := push_mono _ hint'
+
+/-- **Data refinement by a coupling.** Suppose:
+
+* `hR` : changing the observable part keeps the coupling;
+* `hinit` : each concrete start is coupled to an abstract one;
+* `hshape` : the concrete block takes program steps of `gD`, which keep the concrete state
+  coupled (`hgD`), and aborts only after an environment step of `B`, which changes only the
+  observable part (`hB`);
+* `hint` : pulled up to coupled states and kept coupled at every step, the concrete block is
+  the abstract block pulled up.
+
+Then the concrete data structure implements the abstract one. This is Meinicke, Hayes and
+Jones's Theorem 1, with `hint` their (69). Every coupled run must be an abstract run, which suits
+a coupling that is a function; for a relation, `Implements.of_sim` asks this only of the runs a
+simulation chooses. -/
+theorem Implements.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α)) {ic : Set γ}
+    {ia : Set α} {mc : K γ} {ma : K α} {gD B : Set (γ × γ)}
+    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a) (hB : B ⊆ obsOnly vc)
+    (hshape : τ ic ⨾ (mc ⋒ hideEnv K vc) ≤ iter (atom gD (obsOnly vc) ⊔ ε B ⨾ ⊤))
+    (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R)
+    (hint : pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ hideEnv K vc)) ⋒
+        coupledRun vc va R B (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ≤
+      pull (aOf va) (τ ia ⨾ (ma ⋒ hideEnv K va))) :
+    Implements vc ic mc va ia ma := by
+  refine Implements.of_sim vc va R Set.univ hR hinit hB hshape (fun c a c' hca hg hc => ?_)
+    (by rwa [← coupledRun_eq])
+  obtain ⟨a', ha', hg'⟩ := hgD c c' hc ⟨a, hca, hg⟩
+  exact ⟨a', ha', hg', Set.mem_univ _⟩
 
 /-- A termination specification beside runs staying in `G` only meets its relation between
 states of `G`. -/
@@ -312,21 +381,56 @@ theorem tspec_conj_within_le {α' C : Type*} [RelyGuaranteeAlgebra C] [Tests C (
   rw [tspec, tspec, conj_assoc, conj_comm terminate, ← conj_assoc]
   exact conj_mono hpspec le_rfl
 
-/-- **Data refinement of a rely-guarantee specification.** A concrete data structure meeting
-`rgt rc gc qc` implements the abstract specification `rgt ra ga qa` when, besides the coupling
-being kept by changes to the observable part (`hR`) and holding initially (`hinit`):
+/-- Runs of steps of `G` and `E` end related to where they started by such steps. -/
+theorem iter_atom_le_pspec {α' C : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α')]
+    [SyncSteps C α'] (G E : Set (α' × α')) :
+    (iter (atom G E) : C) ≤ pspec (relRTC (E ∪ G)) := by
+  have hc : (iter (atom G E) : C) ≤ chaos := by
+    rw [chaos_eq_iter]
+    exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
+  rw [pspec]
+  refine le_relSpec hc fun s => ?_
+  exact (HTriple.iter (htriple_atom (stable_relImage_relRTC (E ∪ G) s))).conseq
+    (Set.singleton_subset_iff.mpr Relation.ReflTransGen.refl) le_rfl
 
-* `hr` : a change to the observable part that the abstract rely allows, the concrete rely
-  allows;
-* `hgD` : concrete steps of the guarantee keep the concrete state coupled;
-* `hg`, `hq` : between coupled states with the same observable part, the concrete guarantee
-  and postcondition give the abstract ones.
+/-- Chains of steps seen through a map are chains of the steps they are seen as. -/
+theorem relRTC_relPre_subset {σ ρ : Type} (f : σ → ρ) (r : Set (ρ × ρ)) :
+    relRTC (relPre f r) ⊆ relPre f (relRTC r) := by
+  rintro ⟨a, b⟩ h
+  change Relation.ReflTransGen _ a b at h
+  change Relation.ReflTransGen _ (f a) (f b)
+  induction h with
+  | refl => exact Relation.ReflTransGen.refl
+  | tail _ hbc ih => exact ih.tail hbc
 
-All of these are about the user's own state types. Where the environment changes the
-observable part in a way the concrete rely does not allow, the concrete block aborts, and by
-`hr` so does the abstract one. This is Meinicke, Hayes and Jones's Lemma 4 combined with their
-Theorem 1. -/
-theorem Implements.of_rgt [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonempty α]
+/-- A termination specification beside runs staying in `G` and taking steps whose chains are
+in `S` only meets its relation between states of `G` related by `S`. -/
+theorem tspec_conj_run_le {α' C : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α')]
+    [SyncSteps C α'] {q q' S : Set (α' × α')} {G : Set α'} {W : C} (hW : W ≤ within G)
+    (hS : W ≤ pspec S) (hq : q ∩ relOn G ∩ S ⊆ q') : (tspec q : C) ⋒ W ≤ tspec q' := by
+  have hpspec : (pspec q : C) ⋒ W ≤ pspec q' :=
+    calc (pspec q : C) ⋒ W = pspec q ⋒ (W ⋒ W) := by rw [conj_idem]
+      _ ≤ pspec q ⋒ (pspec (relOn G) ⋒ pspec S) :=
+          conj_mono le_rfl (conj_mono (hW.trans (within_le_pspec G)) hS)
+      _ ≤ pspec q' := by
+          rw [conj_pspec_pspec, conj_pspec_pspec, ← Set.inter_assoc]
+          exact pspec_mono hq
+  rw [tspec, tspec, conj_assoc, conj_comm terminate, ← conj_assoc]
+  exact conj_mono hpspec le_rfl
+
+/-- **Data refinement of a rely-guarantee specification, by a forward simulation.** As
+`Implements.of_rgt`, but for a coupling that may relate a concrete state to many abstract ones:
+
+* `hsim` : from coupled states, each step of the concrete guarantee is matched by a step of the
+  abstract guarantee to a state coupled to the new concrete one;
+* `hq` : from a coupled start to a coupled state with the same observable part, related by the
+  concrete postcondition, and reached by abstract guarantee steps and changes to the observable
+  part, the abstract postcondition holds.
+
+Only the abstract runs the simulation chooses are asked to meet the abstract specification, so
+the abstract guarantee need not relate every pair of coupled states, and the postcondition is
+asked only of states the chosen steps can reach. -/
+theorem Implements.of_rgt_sim [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonempty α]
     (R : Set (γ × α)) {ic : Set γ}
     {ia : Set α} {mc : K γ} {rc gc qc : Set (γ × γ)} {ra ga qa : Set (α × α)}
     (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
@@ -334,20 +438,21 @@ theorem Implements.of_rgt [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonemp
     (hmc : mc ≤ rgt rc gc qc)
     (hr : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (a, va.set a u) ∈ ra →
       (c, vc.set c u) ∈ rc)
-    (hgD : ∀ c c', (c, c') ∈ gc → c ∈ domC vc va R → c' ∈ domC vc va R)
-    (hg : ∀ c a c' a', (c, a) ∈ R → (c', a') ∈ R → vc.get c = va.get a →
-      vc.get c' = va.get a' → (c, c') ∈ gc → (a, a') ∈ ga)
-    (hq : ∀ c a c' a', (c, a) ∈ R → (c', a') ∈ R → vc.get c = va.get a →
-      vc.get c' = va.get a' → (c, c') ∈ qc → (a, a') ∈ qa) :
+    (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gc →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ (a, a') ∈ ga)
+    (hq : ∀ c a c' a', c ∈ ic → a ∈ ia → (c, a) ∈ R → (c', a') ∈ R → vc.get c = va.get a →
+      vc.get c' = va.get a' → (c, c') ∈ qc → (a, a') ∈ relRTC (obsOnly va ∪ ga) →
+      (a, a') ∈ qa) :
     Implements vc ic mc va ia (rgt ra ga qa) := by
   set Rp := cpl vc va R
   set Q0 := Rp ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia
   set O := obsOnly vc
   set B : Set (γ × γ) := O ∩ rcᶜ
   set E : Set ((U × γ × α) × (U × γ × α)) := relOn Rp ∩ hidFix
+  set D : Set ((U × γ × α) × (U × γ × α)) := relOn Rp ∩ relPre (aOf va) ga
   set B' := E ∩ relPre (cOf vc) B
   set Ea := relPre (aOf va) (obsOnly va)
-  set I' : K (U × γ × α) := iter (atom (relOn Rp) E ⊔ ε B' ⨾ ⊤)
+  set I' : K (U × γ × α) := iter (atom D E ⊔ ε B' ⨾ ⊤)
   set Hc : K γ := hideEnv K vc
   have hpc := cOf_surjective (α := α) vc
   have hpa := aOf_surjective (γ := γ) va
@@ -368,7 +473,7 @@ theorem Implements.of_rgt [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonemp
       _ ≤ iter (atom gc O ⊔ ε B ⨾ ⊤) :=
           rgSpec_conj_iter_abort_le Set.inter_subset_left (fun _ hx => Or.inl hx.2)
             (fun _ hx => ⟨hx.2, hx.1⟩) (Set.empty_subset _)
-  refine Implements.of_coupling vc va R hR hinit Set.inter_subset_left hshape hgD ?_
+  refine Implements.of_sim vc va R ga hR hinit Set.inter_subset_left hshape hsim ?_
   -- The pulled-up concrete block, kept coupled, is the pulled-up specification.
   set X : K γ := τ ic ⨾ (mc ⋒ Hc)
   have hXr : pull (cOf (α := α) vc) X ≤ rgt (relPre (cOf vc) rc) (relPre (cOf vc) gc)
@@ -419,26 +524,27 @@ theorem Implements.of_rgt [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonemp
     exact h hra
   have hB'a : B' ⊆ (relPre (aOf va) ra)ᶜ ∩ Ea := fun x hx =>
     ⟨fun hra => hx.2.2 (hErc x hx.1 hra), hEa hx.1⟩
-  have hcoupled : ∀ (t : Set (γ × γ)) (t' : Set (α × α)),
-      (∀ c a c' a', (c, a) ∈ R → (c', a') ∈ R → vc.get c = va.get a →
-        vc.get c' = va.get a' → (c, c') ∈ t → (a, a') ∈ t') →
-      relPre (cOf vc) t ∩ relOn Rp ⊆ relPre (aOf va) t' := by
-    rintro t t' h ⟨p, p'⟩ ⟨ht, hp, hp'⟩
-    exact h _ _ _ _ hp hp' (hRp p hp) (hRp p' hp') ht
+  -- Chains of coupled steps are, on the abstract side, chains of abstract guarantee steps and
+  -- changes to the observable part.
+  have hreach : relRTC (E ∪ D) ⊆ relPre (aOf va) (relRTC (obsOnly va ∪ ga)) := by
+    refine (relRTC_mono ?_).trans (relRTC_relPre_subset (aOf va) (obsOnly va ∪ ga))
+    rintro x (hx | hx)
+    · exact Or.inl (hEa hx)
+    · exact Or.inr hx.2
   -- Coupled runs, that may abort, are runs that do not abort beside chaos that may.
-  have hW : τ Rp ⨾ I' ≤ (τ Rp ⨾ iter (atom (relOn Rp) E)) ⋒ Ab :=
-    calc τ Rp ⨾ I' ≤ τ Rp ⨾ (iter (atom (relOn Rp) E) ⋒ Ab) :=
+  have hW : τ Q0 ⨾ I' ≤ (τ Q0 ⨾ iter (atom D E)) ⋒ Ab :=
+    calc τ Q0 ⨾ I' ≤ τ Q0 ⨾ (iter (atom D E) ⋒ Ab) :=
           seq_mono_right _ (iter_abort_le_conj Set.inter_subset_left)
-      _ ≤ (τ Rp ⨾ iter (atom (relOn Rp) E)) ⋒ (τ Rp ⨾ Ab) := test_seq_conj_le _ _ _
+      _ ≤ (τ Q0 ⨾ iter (atom D E)) ⋒ (τ Q0 ⨾ Ab) := test_seq_conj_le _ _ _
       _ ≤ _ := conj_mono le_rfl (test_seq_le _ _)
-  have hWI : τ Rp ⨾ I' ≤ I' := test_seq_le _ _
+  have hWI : τ Q0 ⨾ I' ≤ I' := test_seq_le _ _
   -- The rely-guarantee part: aborting where the abstract rely does.
-  have hS : Sc ⋒ (τ Rp ⨾ I') ≤ Sa ⋒ Ha := by
-    calc Sc ⋒ (τ Rp ⨾ I') ≤ Sc ⋒ I' := conj_mono le_rfl hWI
+  have hS : Sc ⋒ (τ Q0 ⨾ I') ≤ Sa ⋒ Ha := by
+    calc Sc ⋒ (τ Q0 ⨾ I') ≤ Sc ⋒ I' := conj_mono le_rfl hWI
       _ ≤ iter (atom (relPre (aOf va) ga ∩ Set.univ) (relPre (aOf va) ra ∩ Ea) ⊔
             ε ((relPre (aOf va) ra)ᶜ ∩ Ea) ⨾ ⊤) := by
           rw [Set.inter_univ]
-          refine rgSpec_conj_iter_abort_le (hcoupled gc ga hg) ?_ ?_ hB'a
+          refine rgSpec_conj_iter_abort_le (fun _ hx => hx.2.2) ?_ ?_ hB'a
           · rintro x ⟨-, hx⟩
             by_cases hxa : x ∈ relPre (aOf va) ra
             · exact Or.inl ⟨hxa, hEa hx⟩
@@ -447,33 +553,115 @@ theorem Implements.of_rgt [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonemp
             exact ⟨fun hxa => hxc (hErc x hx hxa), hEa hx⟩
       _ ≤ Sa ⋒ Ha := iter_abort_le_rgSpec_conj_iter _ _ _ _
   -- The postcondition: on the runs that do not abort.
-  have hT : Tc ⋒ (τ Rp ⨾ I') ≤ Ta ⋒ Ab := by
-    calc Tc ⋒ (τ Rp ⨾ I') ≤ Tc ⋒ ((τ Rp ⨾ iter (atom (relOn Rp) E)) ⋒ Ab) := conj_mono le_rfl hW
-      _ = (Tc ⋒ (τ Rp ⨾ iter (atom (relOn Rp) E))) ⋒ Ab := (conj_assoc _ _ _).symm
+  have hT : Tc ⋒ (τ Q0 ⨾ I') ≤ Ta ⋒ Ab := by
+    calc Tc ⋒ (τ Q0 ⨾ I') ≤ Tc ⋒ ((τ Q0 ⨾ iter (atom D E)) ⋒ Ab) := conj_mono le_rfl hW
+      _ = (Tc ⋒ (τ Q0 ⨾ iter (atom D E))) ⋒ Ab := (conj_assoc _ _ _).symm
       _ ≤ Ta ⋒ Ab := by
-          refine conj_mono (tspec_conj_within_le ?_ (hcoupled qc qa hq)) le_rfl
-          exact seq_mono_right _ (iter_mono (atom_mono le_rfl Set.inter_subset_left))
+          refine conj_mono (tspec_conj_run_le
+            (seq_mono (test_mono fun p hp => hp.1.1)
+              (iter_mono (atom_mono Set.inter_subset_left Set.inter_subset_left)))
+            ((seq_mono_right _ (iter_atom_le_pspec D E)).trans (test_seq_pspec_le _ _)) ?_)
+            le_rfl
+          rintro ⟨p, p'⟩ ⟨⟨hqc, hp, hp'⟩, hpp', ⟨-, hpc⟩, hpa⟩
+          exact hq _ _ _ _ hpc hpa hp hp' (hRp p hp) (hRp p' hp') hqc (hreach hpp')
   -- The abstract rely already aborts where the coupled runs may.
   have hAb : Sa ⋒ Ab ≤ Sa :=
     rgSpec_conj_iter_abort_le_rgSpec Set.inter_subset_left Set.inter_subset_left
       fun x hx => (hB'a hx).1
-  have htQ : (τ Q0 ⨾ τ Rp : K (U × γ × α)) = τ Q0 := by
-    rw [test_seq, inf_eq_left.mpr fun p hp => hp.1.1]
+  have htQ : (τ Q0 ⨾ τ Q0 : K (U × γ × α)) = τ Q0 := by
+    rw [test_seq, inf_idem]
   rw [hpullA]
-  calc pull (cOf (α := α) vc) X ⋒ coupledRun vc va R B Q0
+  calc pull (cOf (α := α) vc) X ⋒ coupledRunS vc va R ga B Q0
       = τ Q0 ⨾ (pull (cOf (α := α) vc) X ⋒ I') := conj_test_seq hXb _ _
     _ ≤ τ Q0 ⨾ ((Sc ⋒ Tc) ⋒ I') := by rw [← hrgtS]; exact seq_mono_right _ (conj_mono hXr le_rfl)
-    _ = τ Q0 ⨾ ((Sc ⋒ Tc) ⋒ (τ Rp ⨾ I')) := by
-        rw [Tests.test_seq_conj Q0 (Sc ⋒ Tc) I', Tests.test_seq_conj Q0 (Sc ⋒ Tc) (τ Rp ⨾ I'),
+    _ = τ Q0 ⨾ ((Sc ⋒ Tc) ⋒ (τ Q0 ⨾ I')) := by
+        rw [Tests.test_seq_conj Q0 (Sc ⋒ Tc) I', Tests.test_seq_conj Q0 (Sc ⋒ Tc) (τ Q0 ⨾ I'),
           ← SeqAlgebra.seq_assoc, htQ]
     _ ≤ τ Q0 ⨾ ((Sa ⋒ Ta) ⋒ Ha) := by
         refine seq_mono_right _ ?_
-        calc (Sc ⋒ Tc) ⋒ (τ Rp ⨾ I') = (Sc ⋒ (τ Rp ⨾ I')) ⋒ (Tc ⋒ (τ Rp ⨾ I')) :=
+        calc (Sc ⋒ Tc) ⋒ (τ Q0 ⨾ I') = (Sc ⋒ (τ Q0 ⨾ I')) ⋒ (Tc ⋒ (τ Q0 ⨾ I')) :=
               conj_conj_distrib _ _ _
           _ ≤ (Sa ⋒ Ha) ⋒ (Ta ⋒ Ab) := conj_mono hS hT
           _ = ((Sa ⋒ Ab) ⋒ Ta) ⋒ Ha := by ac_rfl
           _ ≤ (Sa ⋒ Ta) ⋒ Ha := conj_mono (conj_mono hAb le_rfl) le_rfl
     _ ≤ _ := seq_mono_left (test_mono fun p hp => hp.2) _
+
+/-- **Data refinement of a rely-guarantee specification.** A concrete data structure meeting
+`rgt rc gc qc` implements the abstract specification `rgt ra ga qa` when, besides the coupling
+being kept by changes to the observable part (`hR`) and holding initially (`hinit`):
+
+* `hr` : a change to the observable part that the abstract rely allows, the concrete rely
+  allows;
+* `hgD` : concrete steps of the guarantee keep the concrete state coupled;
+* `hg`, `hq` : between coupled states with the same observable part, the concrete guarantee
+  and postcondition give the abstract ones.
+
+All of these are about the user's own state types. Where the environment changes the
+observable part in a way the concrete rely does not allow, the concrete block aborts, and by
+`hr` so does the abstract one. This is Meinicke, Hayes and Jones's Lemma 4 combined with their
+Theorem 1. Every pair of coupled states is asked to meet the abstract guarantee and
+postcondition, which suits a coupling that is a function; for a relation, use
+`Implements.of_rgt_sim`. -/
+theorem Implements.of_rgt [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonempty α]
+    (R : Set (γ × α)) {ic : Set γ}
+    {ia : Set α} {mc : K γ} {rc gc qc : Set (γ × γ)} {ra ga qa : Set (α × α)}
+    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
+    (hmc : mc ≤ rgt rc gc qc)
+    (hr : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (a, va.set a u) ∈ ra →
+      (c, vc.set c u) ∈ rc)
+    (hgD : ∀ c c', (c, c') ∈ gc → c ∈ domC vc va R → c' ∈ domC vc va R)
+    (hg : ∀ c a c' a', (c, a) ∈ R → (c', a') ∈ R → vc.get c = va.get a →
+      vc.get c' = va.get a' → (c, c') ∈ gc → (a, a') ∈ ga)
+    (hq : ∀ c a c' a', (c, a) ∈ R → (c', a') ∈ R → vc.get c = va.get a →
+      vc.get c' = va.get a' → (c, c') ∈ qc → (a, a') ∈ qa) :
+    Implements vc ic mc va ia (rgt ra ga qa) := by
+  refine Implements.of_rgt_sim vc va R hR hinit hmc hr (fun c a c' hca hca' hc => ?_)
+    fun c a c' a' _ _ h₁ h₂ h₃ h₄ hqc _ => hq c a c' a' h₁ h₂ h₃ h₄ hqc
+  obtain ⟨a', ha', hg'⟩ := hgD c c' hc ⟨a, hca, hca'⟩
+  exact ⟨a', ha', hg', hg c a c' a' hca ha' hca' hg' hc⟩
+
+/-- **Data refinement of a rely-guarantee specification, by a forward simulation keeping an
+invariant.** As `Implements.of_rgt_sim`, with an invariant `J c₀ a₀ c a` relating the coupled
+pair where the run started to the coupled pair it is at. The simulation keeps it (`hsim`), as do
+changes to the observable part (`hJenv`); it holds at the start (`hJ0`); and at the end, with the
+concrete postcondition, it gives the abstract one (`hq`). So the abstract witness can be steered
+by where the run began, which reachability alone cannot do.
+
+The invariant is a coupling for each start: the block is split over its initial states, and from
+each the coupling is `R` with `J` for that start (`Implements.of_rgt_sim`). Fixing the start is a
+history variable that never changes, so nothing of it appears in the statement. -/
+theorem Implements.of_rgt_inv [∀ σ, InfiniteSync (K σ) σ] [Nonempty γ] [Nonempty α]
+    (R : Set (γ × α)) (J : γ → α → γ → α → Prop) {ic : Set γ} {ia : Set α} {mc : K γ}
+    {rc gc qc : Set (γ × γ)} {ra ga qa : Set (α × α)}
+    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
+    (hmc : mc ≤ rgt rc gc qc)
+    (hr : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (a, va.set a u) ∈ ra →
+      (c, vc.set c u) ∈ rc)
+    (hJ0 : ∀ c a, c ∈ ic → a ∈ ia → (c, a) ∈ R → vc.get c = va.get a → J c a c a)
+    (hJenv : ∀ c₀ a₀ c a u, J c₀ a₀ c a → (c, a) ∈ R → vc.get c = va.get a →
+      J c₀ a₀ (vc.set c u) (va.set a u))
+    (hsim : ∀ c₀ a₀ c a c', J c₀ a₀ c a → (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gc →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ (a, a') ∈ ga ∧ J c₀ a₀ c' a')
+    (hq : ∀ c₀ a₀ c a, c₀ ∈ ic → a₀ ∈ ia → J c₀ a₀ c a → (c, a) ∈ R →
+      vc.get c = va.get a → (c₀, c) ∈ qc → (a₀, a) ∈ qa) :
+    Implements vc ic mc va ia (rgt ra ga qa) := by
+  refine block_le_of_points vc ic mc fun c₀ hc₀ => ?_
+  obtain ⟨a₀, ha₀, hca₀, hg₀⟩ := hinit c₀ hc₀
+  refine (Implements.of_rgt_sim vc va {x | x ∈ R ∧ J c₀ a₀ x.1 x.2} (ic := {c₀}) (ia := {a₀})
+    ?_ ?_ hmc ?_ ?_ ?_).trans (block_init_mono va (Set.singleton_subset_iff.mpr ha₀) _)
+  · rintro c a u ⟨h, hJ⟩ hg
+    exact ⟨hR c a u h hg, hJenv _ _ c a u hJ h hg⟩
+  · rintro c (rfl : c = c₀)
+    exact ⟨a₀, rfl, ⟨hca₀, hJ0 _ _ hc₀ ha₀ hca₀ hg₀⟩, hg₀⟩
+  · rintro c a u ⟨h, -⟩ hg hra
+    exact hr c a u h hg hra
+  · rintro c a c' ⟨h, hJ⟩ hg hc
+    obtain ⟨a', h', hg', hga, hJ'⟩ := hsim _ _ c a c' hJ h hg hc
+    exact ⟨a', ⟨h', hJ'⟩, hg', hga⟩
+  · rintro c a c' a' (rfl : c = c₀) (rfl : a = a₀) - ⟨h', hJ'⟩ - hg' hqc -
+    exact hq _ _ c' a' hc₀ ha₀ hJ' h' hg' hqc
 
 end Coupled
 

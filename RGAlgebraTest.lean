@@ -16,4 +16,5 @@ import RGAlgebraTest.Noninterference
 import RGAlgebraTest.ParSpan
 import RGAlgebraTest.GuarSplit
 import RGAlgebraTest.LocalVar
+import RGAlgebraTest.DataReifParity
 import RGAlgebraTest.Axioms

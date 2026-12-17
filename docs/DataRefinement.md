@@ -385,12 +385,52 @@ rely it keeps its instruction's triple between guards the rely keeps
 (`rely_conj_rawPadded_htriple`); so an assertion the code before it establishes there is erased
 (`blockE_erase_assert`). Weak conjunction with the environment need not split over `⨾`.
 
+**Relational couplings: forward simulation (done).** The statement handled relational
+couplings from the start: a block hides its state by pushing forward, so the abstract witness is
+existential. The proof rules did not. `Implements.of_coupling` asked every coupled run to be an
+abstract run, and `Implements.of_rgt` asked the abstract guarantee and postcondition of every
+pair of coupled states. With a function as the coupling there is one witness, so this costs
+nothing; with a relation it asks too much. A parity bit coupled to a counter by `p = (n odd)` is
+the test (`RGAlgebraTest/DataReifParity.lean`): the flip `false → true` is coupled to `0 → 3`,
+which is no increment (`not_every_coupled_step`).
+
+The fix uses no new law. The presheaf's junction law already lifts a run a step at a time,
+choosing each witness. `Implements.of_sim` names the abstract steps the coupled runs may take
+(`coupledRunS`), so lifting is forward simulation: from coupled states, each concrete step is
+matched by some abstract step to a state coupled to the new concrete one. Only the runs so chosen
+must be abstract runs. `Implements.of_rgt_sim` is the rely-guarantee rule: the guarantee
+obligation is the simulation, and the postcondition is asked only of abstract states reached by
+abstract guarantee steps and changes to the observable part (`iter_atom_le_pspec`,
+`tspec_conj_run_le`). `of_coupling` and `of_rgt` are now its special cases for functions. The
+parity bit implements the counter by it (`parity_implements`): the count has gone up, since its
+parity changed.
+
+Reachability alone is coarse. With an exact abstract postcondition, the count up by exactly
+one, and an abstract guarantee that allows any step, every coupled end is reachable, so the
+obligation fails (`not_every_reachable_end`), though the refinement holds: from a start
+`(p₀, n₀)`, keep the witness at `n₀` while the bit is as it started and at `n₀ + 1` while it is
+flipped. That choice depends on the start. `Implements.of_rgt_inv` takes an invariant
+`J c₀ a₀ c a` relating the coupled pair where the run started to the one it is at: it holds at
+the start, the simulation and changes to the observable part keep it, and at the end it gives
+the abstract postcondition with the concrete one. It is proved by splitting the block over its
+initial states (`block_le_of_points`) and, from each, using `R` with `J` for that start as the
+coupling of `Implements.of_rgt_sim`, whose postcondition obligation now knows the run's start.
+Fixing the start is a history variable that never changes, so the statement mentions none of it
+(`exact_implements`).
+
+Forward simulation is not complete alone. Where the abstract program commits to a choice before
+the concrete one does, as with linearisation points that depend on the future, backward
+simulation or prophecy variables are needed. Neither is built; a model of runs with infinite
+runs as observations of their own would need a finiteness condition and König's lemma for
+backward simulation.
+
 **Limitations and what remains.**
 
 - Negative tests need the `Obs` model (a wrong implementation must fail there).
 - Still to do: connecting `CoupledRef` to `Implements` and `ImplementsE` at the block (so a
   block whose body is refined thread by thread implements the abstract block, and assertions
   discharged by `CoupledRef.assert` leave the block), `Implements.of_rgt` with explicit
-  environments, relational couplings in `dr_vcgen`
-  (they need witnesses, so `Implements.of_rgt` is used directly), and parity with a history ghost
-  (phase 3).
+  environments, `Implements.of_rgt_sim` in `dr_vcgen` (relational couplings are proved with the
+  rule directly), a simulation version of `CoupledRef` (which still quantifies over every coupled
+  abstract trajectory), history ghosts beyond the start (`of_rgt_inv` covers invariants over the initial state),
+  and backward simulation.
