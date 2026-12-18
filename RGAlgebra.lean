@@ -37,6 +37,7 @@ import RGAlgebra.PartialWp
 import RGAlgebra.FamilyTriple
 import RGAlgebra.Within
 import RGAlgebra.AbortSplit
+import RGAlgebra.ImmAbort
 import RGAlgebra.Stepped
 import RGAlgebra.CompStepped
 import RGAlgebra.GuarSeq

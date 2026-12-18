@@ -29,6 +29,8 @@ from Frobenius for forgetting which thread acted (`ParSpan.iter_atom_conj_par_le
 * `CoupledRefS.seq`, `CoupledRefS.iter`, `CoupledRefS.atom`, `CoupledRefS.assert_le`.
 * `CoupledRefS.par` : with a span over two threads at the coupled states.
 * `Implements.of_coupledRefS` : coupled refinement by a simulation gives data refinement.
+* `Implements.of_coupledRefS_guar` : the same for a program guaranteeing its steps, as threads
+  with assertions in parallel do.
 -/
 
 namespace RGAlgebra
@@ -138,32 +140,15 @@ section Bridge
 
 variable {γ α U : Type} (vc : LawfulLens γ U) (va : LawfulLens α U)
 
-/-- **Coupled refinement by a simulation gives data refinement of the blocks.** As
-`Implements.of_coupledRef`, for a coupling that may relate a concrete state to many abstract
-ones: each concrete step from coupled states is matched by a step of pairs in `G2` to a coupled
-state (`hsim`), and coupled refinement is asked only of the runs so chosen, with the block's
-environment changing the observable part alike on both sides (`envPair`). -/
-theorem Implements.of_coupledRefS [Nonempty γ] [Nonempty α] [∀ σ, Subsystems.{v} (K σ) σ]
-    [∀ σ, InfiniteSync (K σ) σ] (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α)))
-    {ic : Set γ} {ia : Set α} {mc mn mab : K γ} {ma : K α} {gD : Set (γ × γ)}
-    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
-    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
-    (hsplit : AbortSplit mc mn mab) (hn : mn ≤ guar gD) (ha : mab ≤ guar gD)
-    (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
-      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2)
+/-- Coupled refinement by a simulation gives data refinement of the blocks, for a concrete block
+that lifts to coupled runs along the simulation (`CoupledLift`). -/
+theorem Implements.of_coupledRefS_lift [Nonempty γ] [Nonempty α] (R : Set (γ × α))
+    (G2 : Set ((γ × α) × (γ × α))) {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α}
+    (hL : CoupledLift vc va R G2 ic ia mc)
     (h : CoupledRefS (cplObs vc va R) G2 (envPair vc va) mc ma) :
     Implements vc ic mc va ia ma := by
-  set O := obsOnly vc
   set Ro := cplObs vc va R
-  have hshape : ∀ m : K γ, m ≤ guar gD →
-      τ ic ⨾ (m ⋒ hideEnv K vc) ≤ τ ic ⨾ iter (atom gD O) := fun m hm => by
-    refine seq_mono_right _ ((conj_mono hm le_rfl).trans (le_of_eq ?_))
-    rw [guar_eq_iter, hideEnv, iter_atom_conj_iter, atom_conj_atom, Set.inter_univ,
-      Set.univ_inter]
-  have hsplit' : AbortSplit (τ ic ⨾ (mc ⋒ hideEnv K vc)) (τ ic ⨾ (mn ⋒ hideEnv K vc))
-      (τ ic ⨾ (mab ⋒ hideEnv K vc)) :=
-    (hsplit.conj_iter_atom Set.univ O).test_seq ic
-  refine Implements.of_split vc va R G2 hR hinit hsplit' (hshape mn hn) (hshape mab ha) hsim ?_
+  refine Implements.of_lift vc va R G2 hL ?_
   -- The coupled runs, seen as pairs, are runs between states of `Ro` whose steps are the
   -- simulation's, and the concrete block beside them is the concrete program's.
   set X : K γ := τ ic ⨾ (mc ⋒ hideEnv K vc)
@@ -245,6 +230,39 @@ theorem Implements.of_coupledRefS [Nonempty γ] [Nonempty α] [∀ σ, Subsystem
         seq_mono_right _ (conj_mono hJ hM)
     _ = pull Prod.snd (τ ia ⨾ (ma ⋒ hideEnv K va)) := by
         rw [(pull _).map_seq, pull_test, pull_conj _ hsnd, conj_comm]
+
+/-- **Coupled refinement by a simulation gives data refinement of the blocks.** As
+`Implements.of_coupledRef`, for a coupling that may relate a concrete state to many abstract
+ones: each concrete step from coupled states is matched by a step of pairs in `G2` to a coupled
+state (`hsim`), and coupled refinement is asked only of the runs so chosen, with the block's
+environment changing the observable part alike on both sides (`envPair`). -/
+theorem Implements.of_coupledRefS [Nonempty γ] [Nonempty α] [∀ σ, Subsystems.{v} (K σ) σ]
+    [∀ σ, InfiniteSync (K σ) σ] (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α)))
+    {ic : Set γ} {ia : Set α} {mc mn mab : K γ} {ma : K α} {gD : Set (γ × γ)}
+    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
+    (hsplit : AbortSplit mc mn mab) (hn : mn ≤ guar gD) (ha : mab ≤ guar gD)
+    (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2)
+    (h : CoupledRefS (cplObs vc va R) G2 (envPair vc va) mc ma) :
+    Implements vc ic mc va ia ma :=
+  Implements.of_coupledRefS_lift vc va R G2
+    (coupledLift_of_split vc va R G2 hR hinit hsplit hn ha hsim) h
+
+/-- **The same, for a concrete program guaranteeing its steps.** Every step the concrete
+program takes before it aborts is in `gD` (`Guarantees`), which `∥` keeps (`Guarantees.par`), so
+threads with assertions are covered; immediate aborts are complemented (`ImmediateAborts`). -/
+theorem Implements.of_coupledRefS_guar [Nonempty γ] [Nonempty α] [ImmediateAborts (K γ)]
+    [∀ σ, InfiniteSync (K σ) σ] (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α)))
+    {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α} {gD : Set (γ × γ)}
+    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
+    (hg : Guarantees gD mc)
+    (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2)
+    (h : CoupledRefS (cplObs vc va R) G2 (envPair vc va) mc ma) :
+    Implements vc ic mc va ia ma :=
+  Implements.of_coupledRefS_lift vc va R G2 (coupledLift_of_guar vc va R G2 hR hinit hg hsim) h
 
 end Bridge
 

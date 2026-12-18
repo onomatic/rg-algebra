@@ -52,3 +52,7 @@ example : CoupledRefS (K := K) (pieceCpl R R) G Set.univ
     (fun _ _ => trivial) (fun _ _ => trivial)
 
 end RGAlgebraTest.CoupledRefFrame
+
+/-- Runs satisfy the law that immediate aborts have no boundary, so the bridges taking
+guarantees apply to them. -/
+example : ImmediateAborts (Obs.Cmd (Obs.Flagged.fails (Obs.Runs ℕ Obs.Agent))) := inferInstance

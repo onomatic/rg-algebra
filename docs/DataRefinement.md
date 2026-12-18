@@ -530,11 +530,25 @@ whole state hidden it applies `ImplementsC.of_transport_stepped_hidden`, hands t
 triple to `rg_vcgen`, proves that it takes a step from its structure (`comp_stepped`), and
 leaves the facts about relations, the leaf fact `qc b ⊆ transport R (qa b)` among them.
 
+**Threads with assertions (done).** Where `c₁ ∥ c₂` aborts does not split thread by thread:
+the runs before an abort are one thread's beside the other's cut short, which is not an
+operation of the algebra. So the bridges also take a guarantee instead of a split: every step
+the concrete program takes before it aborts is in `gD` (`Guarantees gD mc`, that is
+`mc ≤ guar gD ⋒ mc`, in `RGAlgebra/ImmAbort.lean`), which `⊔`, `⨾` and `∥` keep and splits give.
+Beside the coupled runs weak conjunction carries the concrete aborts along, except that an abort
+at once shows nowhere which state it happened at. The law `ImmediateAborts` says it is a set of
+states: `c ⋒ ⊥` has no boundary in the bi-Heyting algebra of commands, `(c ⋒ ⊥) ⊓ ￢(c ⋒ ⊥) = ⊥`,
+so it is complemented, and a complemented command moves to any state over the one it happens at
+(`le_push_test_seq_pull_of_isCompl`). Runs satisfy it (`Obs.Cmd.instImmediateAborts`). The
+bridges `Implements.of_coupledRef_guar` and `Implements.of_coupledRefS_guar` use it; the
+showcase's two concurrent issuers keep their capacity checks
+(`Showcase/S6_DataRefinement.lean`).
+
 **Limitations and what remains.**
 
 - Negative tests need the `Obs` model (a wrong implementation must fail there).
 - Still to do: connecting `CoupledRef` to `ImplementsE` (done for `Implements`),
   `Implements.of_rgt` with explicit environments,
   `dr_vcgen rel` for blocks with an observable part beyond the transport rule's conditions,
-  history ghosts beyond the start (`of_rgt_inv` covers invariants over the initial state), and
-  backward simulation.
+  history ghosts beyond the start (`of_rgt_inv` covers invariants over the initial state),
+  and backward simulation.
