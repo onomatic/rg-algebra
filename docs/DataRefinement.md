@@ -583,11 +583,20 @@ showcase's two concurrent issuers keep their capacity checks
 - `dr_vcgen sim R using G2, gD with tac` reduces `Implements` through
   `Implements.of_coupledRefS_guar`, or through `Implements.of_coupledRefS` when there is no
   `ImmediateAborts`, and runs both tactics above. Only the start `hinit` and the simulation
-  `hsim` are left; those choose abstract states.
+  `hsim` are left; those choose abstract states. `ImplementsC` and `ImplementsCE`, for programs
+  returning nothing, are reduced to their runs (`ImplementsC.of_run`).
+- Programs (`Comp`) are reduced to the commands they are, their runs, before either walk
+  (`RGAlgebra/CompRun.lean`): commands in sequence become `⨾`, choice `⊔`, `Comp.par` `∥`, and a
+  Lean `repeat` loop carrying nothing becomes `iter` of an iteration that continues, then one
+  that exits (`Comp.run_forIn_unit`). A loop that never exits ends in `⊥`, which pairs with `⊥`
+  (`CoupledRefS.bot`). Loops carrying values, and reads of the state (`Comp.read`), are not
+  reduced: their runs are joins over the values.
+- A rule that fails for want of an instance says so, rather than leaving its goal silently.
 
 Every condition is stated over states, with membership in the library's relations unfolded
 (`mem_relOn`, `mem_cplObs`, `mem_relPre`). Tests are in `RGAlgebraTest/CoupledVCGen.lean`: a
-doubled counter with a capacity, alone, in parallel, and as blocks. The showcase's issuer proofs
+doubled counter with a capacity, alone, in parallel, as blocks, and as programs with `repeat`.
+The showcase's S13 is a bounded buffer, producer and consumer, implementing a queue. The showcase's issuer proofs
 are a `dr_vcgen sim` call each, plus the start and the simulation.
 
 **Limitations and what remains.**

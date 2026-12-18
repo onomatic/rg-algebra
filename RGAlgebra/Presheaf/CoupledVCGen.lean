@@ -1,6 +1,7 @@
 import RGAlgebra.Presheaf.CoupledRefSim
 import RGAlgebra.Presheaf.DataReifEnvSim
 import RGAlgebra.Presheaf.DataReifVCGen
+import RGAlgebra.CompRun
 
 /-!
 # Generating the conditions of a coupled refinement
@@ -21,7 +22,12 @@ threads, `ParSpan`), `⊔` against `⊔`. At the leaves it leaves conditions on 
 
 Where the two programs differ in shape the goal is left as it is, tagged `coupled`. The conditions
 are stated over states, with membership of the library's relations unfolded, and
-`coupled_vcgen with tac` tries `tac` on each.
+`coupled_vcgen with tac` tries `tac` on each. A rule that fails for want of an instance, such as
+`Subsystems` for a loop, says so.
+
+Programs (`Comp`) are first reduced to the commands they are, their runs (`Comp.run`), by the
+rewrites of `RGAlgebra/CompRun.lean`: commands in sequence, choice, `∥`, and Lean's `repeat`
+loops, to `iter` of their bodies. A loop that never exits ends in `⊥`, against `⊥`.
 
 `guar_vcgen` proves `Guarantees g c`, that every step `c` takes before it aborts is in `g`,
 from the structure of `c`: through `∥`, `⨾` and `⊔`, and for a loop by splitting it into what it
@@ -35,11 +41,12 @@ the simulation `G2`, the concrete program's steps in `gD` (`Implements.of_couple
 the coupling's conditions, the start (`hinit`), and the simulation (`hsim`), which picks the
 abstract state. Under explicit environments (`ImplementsE`) it goes through
 `ImplementsE.of_coupledRefS_guar` or `ImplementsE.of_coupledRefS`, and leaves also the match of
-the environments (`hE`).
+the environments (`hE`). For programs returning nothing, `ImplementsC` and `ImplementsCE` are
+reduced to their runs (`ImplementsC.of_run`).
 
 ## Main results
 
-* `CoupledRefS.sup`, `CoupledRefS.test`, `CoupledRefS.assert`.
+* `CoupledRefS.sup`, `CoupledRefS.test`, `CoupledRefS.assert`, `CoupledRefS.bot`.
 * `test_le_guar`, `seq_le_guar`, `atom_le_guar`, `iter_le_guar` : bounds by `guar g`.
 * tactics `coupled_vcgen`, `guar_vcgen`, `dr_vcgen sim`.
 -/
@@ -77,6 +84,17 @@ theorem CoupledRefS.test {p : Set γ} {q : Set α} (h : ∀ x ∈ R, x.1 ∈ p �
     CoupledRefS R G E (τ p : K γ) (τ q) :=
   .of_coupledRef (CoupledRef.test h)
 
+/-- Nothing refines nothing: what follows a loop that never exits. -/
+theorem CoupledRef.bot : CoupledRef R (⊥ : K γ) (⊥ : K α) := by
+  unfold CoupledRef
+  rw [(pull _).map_bot, (pull _).map_bot, test_seq_bot, conj_comm]
+  refine (conj_bot_of_le_chaos ((within_le_iter R).trans ?_)).le
+  rw [chaos_eq_iter (α := γ × α)]
+  exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
+
+theorem CoupledRefS.bot : CoupledRefS R G E (⊥ : K γ) (⊥ : K α) :=
+  .of_coupledRef .bot
+
 /-- An assertion holding wherever the coupling does refines doing nothing. -/
 theorem CoupledRefS.assert {p : Set γ} (h : ∀ x ∈ R, x.1 ∈ p) :
     CoupledRefS R G E (RGAlgebra.assert p : K γ) nil :=
@@ -88,6 +106,8 @@ section Guar
 
 variable {C α : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α)] [SyncSteps C α]
   {g : Set (α × α)} {x y b : C}
+
+theorem Guarantees.bot (g : Set (α × α)) : Guarantees g (⊥ : C) := .of_le bot_le
 
 theorem test_le_guar (g : Set (α × α)) (p : Set α) : (τ p : C) ≤ guar g :=
   (test_le_nil _).trans (by rw [guar_eq_iter]; exact nil_le_iter _)
@@ -146,10 +166,17 @@ partial def normalize (e : Expr) (fuel : Nat := 64) : MetaM Expr := do
   let some e' ← unfoldDefinition? e | return e
   normalize (← whnfCore e') (fuel - 1)
 
-/-- Apply a lemma, keeping the goals for its non-dependent premises. -/
-def tryApply (g : MVarId) (c : Name) : MetaM (Option (List MVarId)) :=
-  observing? do
-    g.apply (← mkConstWithFreshMVarLevels c) { newGoals := .nonDependentOnly }
+/-- Apply a lemma, keeping the goals for its non-dependent premises. A rule that fails for want
+of an instance is reported, since its goal is then left as it is. -/
+def tryApply (g : MVarId) (c : Name) : MetaM (Option (List MVarId)) := do
+  let s ← saveState
+  try
+    some <$> g.apply (← mkConstWithFreshMVarLevels c) { newGoals := .nonDependentOnly }
+  catch e =>
+    s.restore
+    if (← e.toMessageData.toString).startsWith "failed to synthesize" then
+      logWarning m!"`{.ofConstName c}` does not apply, an instance is missing: {e.toMessageData}"
+    return none
 
 def tagAll (gs : List MVarId) (n : Name) : MetaM (List MVarId) := do
   for g in gs do g.setTag n
@@ -182,6 +209,7 @@ def coupledRule (p : Name) : Option Name → Option Name → Option (Name × Nam
   | some ``RGAlgebra.assert, some ``RGAlgebra.assert => some (p ++ `assert_le, `cond)
   | some ``SeqTests.test, some ``SeqTests.test => some (p ++ `test, `cond)
   | some ``RGAlgebra.assert, some ``SeqAlgebra.nil => some (p ++ `assert, `cond)
+  | some ``Bot.bot, some ``Bot.bot => some (p ++ `bot, `coupled)
   | _, _ => none
 
 /-- Walk the two programs in step. The goals left: conditions, and pairs no rule matches. -/
@@ -309,11 +337,41 @@ partial def guarGoal (g : MVarId) : MetaM (List MVarId) := g.withContext do
       | some ``RGAlgebra.assert => some ``Guarantees.assert
       | some ``RGAlgebra.atom => some ``Guarantees.atom
       | some ``Top.top => some ``Guarantees.top
+      | some ``Bot.bot => some ``Guarantees.bot
       | _ => none
     let some rule := rule | tagAll [g] `guar
     let some gs ← tryApply g rule | tagAll [g] `guar
     if rule == ``Guarantees.atom then return (← gs.mapM guarSide).flatten
     return (← gs.mapM guarGoal).flatten
+
+/-! #### Programs as commands -/
+
+/-- Unfold the user's definitions of programs, so that the rewrites of `run` see their
+constructs. -/
+def unfoldProgs (e : Expr) : MetaM Expr :=
+  Meta.transform e (pre := fun e => do
+    let some c := e.getAppFn.constName? | return .continue
+    if (`RGAlgebra).isPrefixOf c || (← isMatcher c) || (← isProjectionFn c) ||
+        (← isInstance c) then
+      return .continue
+    unless (← whnfR (← inferType e)).isAppOf ``Comp do return .continue
+    let some e' ← unfoldDefinition? e | return .continue
+    return .visit e'.headBeta)
+
+/-- Programs as commands: replace the runs of each program in the goal by the command they are
+(`Comp.run_forIn_unit` and the rest of `RGAlgebra/CompRun.lean`). -/
+def compToCmd : TacticM Unit := do
+  let g ← getMainGoal
+  let t ← instantiateMVars (← g.getType)
+  unless (t.find? (·.isAppOf ``Comp.run)).isSome do return
+  replaceMainGoal [← g.replaceTargetDefEq (← g.withContext (unfoldProgs t))]
+  evalTactic (← `(tactic| try simp only [RGAlgebra.Comp.run_cmd_bind,
+    RGAlgebra.Comp.run_bind_pure, RGAlgebra.Comp.cmd_run, RGAlgebra.Comp.run_pure,
+    RGAlgebra.Comp.run_bot, RGAlgebra.Comp.run_sup, RGAlgebra.Comp.run_choice,
+    RGAlgebra.Comp.run_par, RGAlgebra.Comp.run_test, RGAlgebra.Comp.run_step,
+    RGAlgebra.Comp.run_forIn_unit, RGAlgebra.Comp.yields_yield, RGAlgebra.Comp.yields_done,
+    RGAlgebra.Comp.dones_done, RGAlgebra.Comp.dones_yield, bind_assoc, pure_bind,
+    SeqAlgebra.seq_nil]))
 
 /-! #### Front ends -/
 
@@ -365,6 +423,7 @@ syntax (name := coupledVcgen) "coupled_vcgen" (" with " tacticSeq)? : tactic
 
 @[tactic coupledVcgen] def evalCoupledVcgen : Tactic := fun stx => do
   let tac? := if stx[1].getNumArgs == 2 then some ⟨stx[1][1]⟩ else none
+  compToCmd
   runCore coupledGoal "coupled_vcgen" tac?
 
 /-- Prove `Guarantees g c` from the structure of `c`, loops through a split into what they do
@@ -374,6 +433,7 @@ syntax (name := guarVcgen) "guar_vcgen" (" with " tacticSeq)? : tactic
 
 @[tactic guarVcgen] def evalGuarVcgen : Tactic := fun stx => do
   let tac? := if stx[1].getNumArgs == 2 then some ⟨stx[1][1]⟩ else none
+  compToCmd
   runCore guarGoal "guar_vcgen" tac?
 
 /-- Reduce `Implements vc ic mc va ia ma`, or `ImplementsE` under explicit environments, to
@@ -392,6 +452,17 @@ syntax (name := drVcgenSim) "dr_vcgen " &"sim " term:max " using " term ", " ter
   let tac? := if stx[7].getNumArgs == 2 then some ⟨stx[7][1]⟩ else none
   let rest := (← getGoals).drop 1
   setGoals [← getMainGoal]
+  -- Programs returning nothing, as commands: their runs.
+  let t := (← instantiateMVars (← (← getMainGoal).getType)).consumeMData
+  if t.isAppOf ``ImplementsC then
+    evalTactic (← `(tactic| first
+      | refine RGAlgebra.ImplementsC.of_run ?_
+      | fail "dr_vcgen sim: only programs returning nothing are reduced to their runs"))
+  else if t.isAppOf ``ImplementsCE then
+    evalTactic (← `(tactic| first
+      | refine RGAlgebra.ImplementsCE.of_run ?_
+      | fail "dr_vcgen sim: only programs returning nothing are reduced to their runs"))
+  compToCmd
   -- By the head of the goal: unifying a block with a block under explicit environments would
   -- unfold the blocks' environments.
   let t := (← instantiateMVars (← (← getMainGoal).getType)).consumeMData
@@ -410,7 +481,8 @@ syntax (name := drVcgenSim) "dr_vcgen " &"sim " term:max " using " term ", " ter
           (mab := ?mab) ?hR ?hinit ?hsplit ?hn ?ha ?hsim ?h
       | fail "dr_vcgen sim: the instances of `Implements.of_coupledRefS` are missing"))
   else
-    throwError "dr_vcgen sim: the goal is not `Implements` or `ImplementsE`:{indentExpr t}"
+    throwError "dr_vcgen sim: the goal is not `Implements`, `ImplementsE`, `ImplementsC` or \
+      `ImplementsCE`:{indentExpr t}"
   let goals ← getGoals
   let byTag ← goals.mapM fun g => return ((← g.getTag).eraseMacroScopes, g)
   let find (n : Name) := byTag.find? (·.1 == n) |>.map (·.2)

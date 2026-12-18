@@ -52,8 +52,9 @@ side by side.
 | A rewrite at a pattern under monotone operators | `grw_in` | `GrwIn.lean` |
 | `Implements` or `ImplementsC` with a retrieve function `f` | `dr_vcgen f [loop specs] with tac` | `Presheaf/DataReifVCGen.lean` |
 | `ImplementsC` with a relational coupling and the concrete summary | `dr_vcgen rel R using rc, gc, qc` | `Presheaf/DataReifVCGen.lean` |
-| `Implements` or `ImplementsE` along a simulation, program against program | `dr_vcgen sim R using G2, gD with tac` | `Presheaf/CoupledVCGen.lean` |
-| `CoupledRef R c a`, `CoupledRefS R G E c a` | `coupled_vcgen with tac` | `Presheaf/CoupledVCGen.lean` |
+| `Implements` or `ImplementsE` along a simulation, program against program; `ImplementsC`, `ImplementsCE` for programs returning nothing | `dr_vcgen sim R using G2, gD with tac` | `Presheaf/CoupledVCGen.lean` |
+| `CoupledRef R c a`, `CoupledRefS R G E c a`, commands or programs' runs | `coupled_vcgen with tac` | `Presheaf/CoupledVCGen.lean` |
+| A program's runs as a command, `repeat` loops included | the rewrites `Comp.run_*` | `CompRun.lean` |
 | `Guarantees g c` | `guar_vcgen` | `Presheaf/CoupledVCGen.lean` |
 | `Comp.Stepped`, `Comp.NoAbort` | `comp_stepped`, `comp_noabort` | `Presheaf/DataReifVCGen.lean` |
 

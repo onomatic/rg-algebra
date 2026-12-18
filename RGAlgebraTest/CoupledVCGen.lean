@@ -81,4 +81,39 @@ example (cap : ℕ) :
     intro c a c' (h : c = 2 * a) (h' : c' = c + 2)
     exact ⟨a + 1, show c' = 2 * (a + 1) by omega⟩
 
+/-! ### Programs -/
+
+/-- The concrete counter as a program, with Lean's `repeat`. -/
+noncomputable def bumpCP (cap : ℕ) : Comp (K ℕ) Unit := do
+  repeat
+    Comp.cmd (assert {c | c < 2 * cap})
+    Comp.cmd (atom incY Set.univ)
+
+noncomputable def bumpAP (cap : ℕ) : Comp (K ℕ) Unit := do
+  repeat
+    Comp.cmd (assert {a | a < cap})
+    Comp.cmd (atom incX Set.univ)
+
+/-- A loop that never exits, as a command: iterations, then one that never finishes. -/
+example (c d : K ℕ) :
+    (do repeat
+          Comp.cmd c
+          Comp.cmd d : Comp (K ℕ) Unit).run = iter (c ⨾ d) ⨾ (c ⨾ (d ⨾ ⊥)) := by
+  simp only [Comp.run_bind_pure, Comp.run_forIn_unit, bind_assoc, pure_bind, Comp.yields_yield,
+    Comp.dones_yield, Comp.run_cmd_bind, Comp.cmd_run, Comp.run_bot]
+
+/-- Programs are reduced to their runs, then walked in step. -/
+example (cap : ℕ) (G E : Set ((ℕ × ℕ) × (ℕ × ℕ))) :
+    CoupledRefS R G E (bumpCP cap).run (bumpAP cap).run := by
+  coupled_vcgen with simp only [R, incY, incX, Set.mem_ofPred_eq] at *; omega
+
+/-- The blocks of programs returning nothing, as of their runs. -/
+example (cap : ℕ) :
+    ImplementsC (hiddenLens ℕ) {c | c = 0} (bumpCP cap) (hiddenLens ℕ) {a | a = 0} (bumpAP cap) := by
+  dr_vcgen sim R using Set.univ, incY with simp only [R, incY, incX, Set.mem_ofPred_eq] at *; omega
+  case hinit => exact fun c hc => ⟨0, rfl, show c = 2 * 0 by omega⟩
+  case hsim =>
+    intro c a c' (h : c = 2 * a) (h' : c' = c + 2)
+    exact ⟨a + 1, show c' = 2 * (a + 1) by omega⟩
+
 end RGAlgebraTest.CoupledVCGen

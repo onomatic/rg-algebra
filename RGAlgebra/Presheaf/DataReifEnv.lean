@@ -259,6 +259,11 @@ theorem ImplementsCE.of_ret (h : ∀ b, ImplementsE vc Ec ic (mc.ret b) va Ea ia
     ImplementsCE vc Ec ic mc va Ea ia ma :=
   Comp.spec_mono h
 
+/-- For programs returning nothing, implementing is implementing as commands, their runs. -/
+theorem ImplementsCE.of_run {mc : Comp (K γ) Unit} {ma : Comp (K α) Unit}
+    (h : ImplementsE vc Ec ic mc.run va Ea ia ma.run) : ImplementsCE vc Ec ic mc va Ea ia ma :=
+  .of_ret fun _ => by rwa [← Comp.run_unit, ← Comp.run_unit]
+
 theorem ImplementsCE.trans {σ' : Type} [Nonempty σ'] {vb : LawfulLens σ' U}
     {Eb : Set (σ' × σ')} {ib : Set σ'} {mb : Comp (K σ') β}
     (h₁ : ImplementsCE vc Ec ic mc vb Eb ib mb) (h₂ : ImplementsCE vb Eb ib mb va Ea ia ma) :

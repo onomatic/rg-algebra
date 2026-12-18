@@ -10,6 +10,7 @@ import RGAlgebra.Comp
 import RGAlgebra.CompLoop
 import RGAlgebra.CompRepeat
 import RGAlgebra.CompPar
+import RGAlgebra.CompRun
 import RGAlgebra.CompSpec
 import RGAlgebra.Idle
 import RGAlgebra.RGSpec
