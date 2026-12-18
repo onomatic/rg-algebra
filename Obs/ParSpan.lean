@@ -11,7 +11,9 @@ the span over them (`Cmd.instParSpan`): each thread's view pulls back along `Age
 `Agent2.snd`, and `merge` pushes forward along `Agent2.merge`. This is how `∥` is defined on
 commands (`Obs.Par`), so the law relating them holds by definition.
 
-The views and `merge` relabel steps as expected (`Cmd.instParSpanLaws`), and runs of two threads
+The views and `merge` relabel steps as expected, and `merge` satisfies Frobenius with the pullback
+along `Agent2.merge` (`Cmd.instParSpanLaws`, from `Cmd.push_conj_pull`), so constraints on steps
+split over `∥` (`RGAlgebra.ParSpan.iter_atom_conj_par_le`); and runs of two threads
 cut where the later finishes (`Cmd.instTwoThreadCut`, from `Cmd.conj_cut`), so the cut law of
 `∥` holds for runs (`RGAlgebra.ParSpan.release_cut`).
 
@@ -81,6 +83,7 @@ noncomputable instance instParSpan :
   left := IndexedObs.pullHom id Agent2.fst fun s => ⟨s, rfl⟩
   right := IndexedObs.pullHom id Agent2.snd fun s => ⟨s, rfl⟩
   merge := push (Indexed.rel (P := Runs S) Agent2.merge)
+  mergeView := IndexedObs.pullHom id Agent2.merge fun s => ⟨s, rfl⟩
   merge_sSup _ := (gc_push_pull _).l_sSup
   par_span _ _ := rfl
 
@@ -92,6 +95,13 @@ theorem pull_stepCmd {L L' : Type} (g : L → L') (l : L') (r : Set (S × S)) :
   rw [seq_nil, pull_rel_nil, seq_nil] at this
   rw [stepCmd_eq]
   exact this
+
+/-- Pulling back along a map of labels commutes with iteration. -/
+theorem pull_rel_iter {L L' : Type} (g : L → L') (x : Cmd (Flagged.fails (Runs S L'))) :
+    pull (Indexed.rel (P := Runs S) g) (RGAlgebra.iter x) =
+      RGAlgebra.iter (pull (Indexed.rel (P := Runs S) g) x) :=
+  (IndexedObs.pullHom (P := Runs) id g fun s => ⟨s, rfl⟩).map_iter
+    (IndexedObs.pullHom_sInf _ _ _) x
 
 theorem agent2_fst_surjective : Function.Surjective Agent2.fst := by
   intro l
@@ -178,6 +188,24 @@ noncomputable instance instParSpanLaws :
       change l = Agent.env at hl
       subst hl
       exact ⟨(a, Agent2.env, b), ⟨rfl, hr⟩, rfl⟩
+  merge_conj_mergeView x e :=
+    push_conj_pull (Indexed.lifts_rel (P := Runs S) agent2_merge_surjective) x e
+  mergeView_step r := by
+    change pull (Indexed.rel (P := Runs S) Agent2.merge) (stepCmd Agent.prog r) =
+      stepCmd Agent2.left r ⊔ stepCmd Agent2.right r
+    rw [pull_stepCmd, stepCmd_eq, stepCmd_eq, ← stepsCmd_union]
+    congr 1
+    ext ⟨a, l, b⟩
+    cases l <;> simp [preSteps, labelled, Agent2.merge]
+  mergeView_env r := by
+    change pull (Indexed.rel (P := Runs S) Agent2.merge) (stepCmd Agent.env r) =
+      stepCmd Agent2.env r
+    rw [pull_stepCmd, stepCmd_eq]
+    congr 1
+    ext ⟨a, l, b⟩
+    cases l <;> simp [preSteps, labelled, Agent2.merge]
+  left_iter := pull_rel_iter Agent2.fst
+  right_iter := pull_rel_iter Agent2.snd
 
 /-- Runs of two threads cut where the later finishes (`Cmd.conj_cut`). -/
 noncomputable instance instTwoThreadCut :

@@ -1,4 +1,5 @@
 import RGAlgebra.Presheaf.DataReifSplit
+import RGAlgebra.ParSpan
 
 /-!
 # Coupled refinement by a forward simulation
@@ -17,14 +18,16 @@ environment of a block, changing the observable part alike on both sides (`envPa
 data refinement of the blocks (`Implements.of_coupledRefS`), the simulation chosen by `hsim` as
 in `Implements.of_sim`.
 
-Parallel composition is not covered: splitting the simulation's steps between two threads needs
-a law the algebra does not have, that conjoining an iterated atom splits over `∥`, each thread's
-environment including the other's program steps.
+For parallel composition the simulation's steps are split between the threads, each thread's
+environment including the other's program steps (`CoupledRefS.par`). That split is not a law of
+the algebra but of parallel composition as a span over two threads (`ParSpan`), where it follows
+from Frobenius for forgetting which thread acted (`ParSpan.iter_atom_conj_par_le`).
 
 ## Main results
 
 * `CoupledRefS.of_coupledRef`, `CoupledRefS.mono`.
 * `CoupledRefS.seq`, `CoupledRefS.iter`, `CoupledRefS.atom`, `CoupledRefS.assert_le`.
+* `CoupledRefS.par` : with a span over two threads at the coupled states.
 * `Implements.of_coupledRefS` : coupled refinement by a simulation gives data refinement.
 -/
 
@@ -81,6 +84,21 @@ theorem CoupledRefS.atom {gc rc : Set (γ × γ)} {ga ra : Set (α × α)}
 theorem CoupledRefS.assert_le {p : Set γ} {q : Set α} (h : ∀ x ∈ R, x.2 ∈ q → x.1 ∈ p) :
     CoupledRefS R G E (RGAlgebra.assert p : K γ) (RGAlgebra.assert q) :=
   .of_coupledRef (CoupledRef.assert_le h)
+
+open TwoThreadAlgebra in
+/-- Coupled refinement by a simulation is a congruence for `∥`, each thread's environment
+including the other's simulation steps. -/
+theorem CoupledRefS.par {D : Type*} [TwoThreadAlgebra D (γ × α)]
+    [ParSpan (K (γ × α)) (γ × α) D] [ParSpanLaws (K (γ × α)) (γ × α) D]
+    (h₁ : CoupledRefS R G (E ∪ G) c₁ a₁) (h₂ : CoupledRefS R G (E ∪ G) c₂ a₂) :
+    CoupledRefS R G E (c₁ ∥ c₂) (a₁ ∥ a₂) := by
+  unfold CoupledRefS at *
+  rw [pull_par, pull_par]
+  refine (conj_mono (test_seq_par_conj_within_le R _ _) le_rfl).trans ?_
+  rw [conj_comm]
+  refine (ParSpan.iter_atom_conj_par_le (D := D) G E _ _).trans (par_mono ?_ ?_)
+  · rw [conj_comm]; exact h₁
+  · rw [conj_comm]; exact h₂
 
 variable [∀ σ, Subsystems.{v} (K σ) σ]
 

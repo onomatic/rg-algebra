@@ -48,9 +48,25 @@ throughout.
 * `ParSpan.parWith_chaos`, `ParSpan.parWith_le_par`, `ParSpan.parWith_le_of_par_le`.
 * `ParSpan.parWith_mono`, `ParSpan.parWith_sup`, `ParSpan.parWith_conj_le`.
 * `TwoThreadAlgebra.leftFirst_le_chaos₂`, `ParSpan.leftFirst_le_par`.
+* `ParSpan.conj_par`, `ParSpan.conj_par_le` : constraints on `∥` as constraints on two threads.
+* `ParSpan.iter_atom_conj_par_le`, `ParSpan.guar_conj_par_le` : constraints on steps split.
 * `ParSpan.release_cut` : two threads of finitely many steps, each then idling while the
   environment acts, cut where the later finishes:
   `((c ⨾ fiter (ε univ)) ∥ (d ⨾ fiter (ε univ))) ⨾ skip = (c ⨾ skip) ∥ (d ⨾ skip)`.
+
+## Constraints split over `∥`
+
+A constraint `e` on `c ∥ d` is one on the runs of the two threads: what becomes a run of `e` once
+it is forgotten which thread acted (`mergeView e`, the pullback along `merge`). This is Frobenius
+for `merge`, `merge (x ⋒₂ mergeView e) = merge x ⋒ e`, which gives
+
+`e ⋒ (c ∥ d) = merge (left c ⋒₂ right d ⋒₂ mergeView e)` (`ParSpan.conj_par`).
+
+So `e` splits into `e₁` for the left thread and `e₂` for the right whenever
+`mergeView e ≤ left e₁ ⋒₂ right e₂` (`ParSpan.conj_par_le`). Program steps in `g` and environment
+steps in `r` are one such constraint: to each thread, the whole's program steps are its own or
+the other thread's, so each thread takes steps in `g` with environment `r ∪ g`
+(`ParSpan.iter_atom_conj_par_le`). Guarantees are the case `r = univ`.
 
 ## Laws of `∥` through the span
 
@@ -60,7 +76,7 @@ have finished is one: under `∥` the threads are two runs interleaved, and wher
 fixed. Through the span it becomes a law of `⋒₂` (`TwoThreadCut`), where both sides are views of
 one run, so the cut can be read off it; with how the views and `merge` treat steps, `⋒` and `⨾`
 (`ParSpanLaws`), it gives the law of `∥` (`ParSpan.release_cut`). Both mixins hold for runs
-(`Obs.ParSpan`).
+(`Obs.ParSpan`), Frobenius by `Obs.Cmd.push_conj_pull`.
 -/
 
 namespace RGAlgebra
@@ -102,6 +118,9 @@ class ParSpan (C : Type*) (α : outParam Type*) [RelyGuaranteeAlgebra C] [Tests 
   right : SeqHom C D
   /-- Forget which thread acted. -/
   merge : D → C
+  /-- What becomes a run of a command once it is forgotten which thread acted: the whole's
+  program steps are either thread's, its environment's the outside environment's. -/
+  mergeView : SeqHom C D
   merge_sSup (S : Set D) : merge (sSup S) = ⨆ x ∈ S, merge x
   /-- Parallel composition is the span. -/
   par_span (c d : C) : c ∥ d = merge (TwoThreadAlgebra.conj₂ (left c) (right d))
@@ -168,7 +187,8 @@ class TwoThreadCut (D : Type*) (α : outParam Type*) [TwoThreadAlgebra D α] : P
 open TwoThreadAlgebra in
 /-- How each thread's view and `merge` treat steps, `⋒` and `⨾`: a thread sees its own steps as
 the program's and the other thread's as the environment's, and `merge` forgets which thread
-acted. -/
+acted. A constraint on the merged runs is one on the runs of two threads (`mergeView`), by
+Frobenius. -/
 class ParSpanLaws (C : Type*) (α : outParam Type*) [RelyGuaranteeAlgebra C] [Tests C (Set α)]
     [SyncSteps C α] (D : outParam Type*) [TwoThreadAlgebra D α] [ParSpan C α D] : Prop where
   left_step (r : Set (α × α)) : ParSpan.left (π r : C) = (stepL r : D)
@@ -180,6 +200,15 @@ class ParSpanLaws (C : Type*) (α : outParam Type*) [RelyGuaranteeAlgebra C] [Te
   merge_seq_le (x y : D) : (ParSpan.merge (x ⨾ y) : C) ≤ ParSpan.merge x ⨾ ParSpan.merge y
   merge_nil_le : (ParSpan.merge (nil : D) : C) ≤ nil
   merge_env_le (r : Set (α × α)) : (ParSpan.merge (stepE r : D) : C) ≤ ε r
+  /-- Frobenius for `merge`: constraining the merged runs is constraining the runs of two
+  threads by what becomes a run of the constraint. -/
+  merge_conj_mergeView (x : D) (e : C) :
+    ParSpan.merge (x ⋒₂ ParSpan.mergeView e) = (ParSpan.merge x ⋒ e : C)
+  mergeView_step (r : Set (α × α)) : ParSpan.mergeView (π r : C) = (stepL r ⊔ stepR r : D)
+  mergeView_env (r : Set (α × α)) : ParSpan.mergeView (ε r : C) = (stepE r : D)
+  /-- Each thread's view commutes with iteration. -/
+  left_iter (c : C) : ParSpan.left (iter c) = (iter (ParSpan.left c) : D)
+  right_iter (c : C) : ParSpan.right (iter c) = (iter (ParSpan.right c) : D)
 
 
 namespace ParSpan
@@ -325,6 +354,79 @@ theorem release_cut {c d : C} (hc : c ⋒ fiter (atom Set.univ Set.univ) = c)
           rw [← par_span (D := D)]
 
 end Cut
+
+/-! ### Constraints split over parallel composition -/
+
+section Split
+
+variable [ParSpanLaws C α D]
+
+/-- A constraint on a parallel composition is a constraint on the runs of its two threads. -/
+theorem conj_par (e c d : C) : e ⋒ (c ∥ d) = merge (left c ⋒₂ right d ⋒₂ mergeView e) := by
+  rw [ParSpanLaws.merge_conj_mergeView, conj_comm, par_span (D := D)]
+
+/-- A constraint on the whole splits between the threads when what becomes a run of it, seen on
+the two threads, lies within what each thread sees of its share. -/
+theorem conj_par_le {e e₁ e₂ : C} (h : (mergeView e : D) ≤ left e₁ ⋒₂ right e₂) (c d : C) :
+    e ⋒ (c ∥ d) ≤ (e₁ ⋒ c) ∥ (e₂ ⋒ d) := by
+  rw [conj_par (D := D), par_span (D := D), ParSpanLaws.left_conj, ParSpanLaws.right_conj]
+  refine merge_mono ((conj₂_mono le_rfl h).trans_eq ?_)
+  rw [conj₂_assoc, ← conj₂_assoc (right d), conj₂_comm (right d), conj₂_assoc,
+    ← conj₂_assoc (left c), conj₂_comm (left c), conj₂_comm (right d)]
+
+include D in
+/-- To the left thread, a step of the whole in `g` and `r` is its own step in `g` or one of its
+environment in `r ∪ g`. -/
+theorem mergeView_atom_le_left (g r : Set (α × α)) :
+    (mergeView (atom g r : C) : D) ≤ left (atom g (r ∪ g) : C) := by
+  have hε {s : Set (α × α)} (hs : s ⊆ r ∪ g) :
+      (left (ε s : C) : D) ≤ left (atom g (r ∪ g) : C) :=
+    left.map_mono ((env_mono hs).trans le_sup_right)
+  rw [atom, mergeView.map_sup, ParSpanLaws.mergeView_step, ParSpanLaws.mergeView_env]
+  refine sup_le (sup_le ?_ ?_) ?_
+  · rw [← ParSpanLaws.left_step (C := C)]
+    exact left.map_mono le_sup_left
+  · exact (le_sup_left.trans_eq (ParSpanLaws.left_env g).symm).trans (hε Set.subset_union_right)
+  · exact (le_sup_right.trans_eq (ParSpanLaws.left_env r).symm).trans (hε Set.subset_union_left)
+
+include D in
+theorem mergeView_atom_le_right (g r : Set (α × α)) :
+    (mergeView (atom g r : C) : D) ≤ right (atom g (r ∪ g) : C) := by
+  have hε {s : Set (α × α)} (hs : s ⊆ r ∪ g) :
+      (right (ε s : C) : D) ≤ right (atom g (r ∪ g) : C) :=
+    right.map_mono ((env_mono hs).trans le_sup_right)
+  rw [atom, mergeView.map_sup, ParSpanLaws.mergeView_step, ParSpanLaws.mergeView_env]
+  refine sup_le (sup_le ?_ ?_) ?_
+  · exact (le_sup_left.trans_eq (ParSpanLaws.right_env g).symm).trans (hε Set.subset_union_right)
+  · rw [← ParSpanLaws.right_step (C := C)]
+    exact right.map_mono le_sup_left
+  · exact (le_sup_right.trans_eq (ParSpanLaws.right_env r).symm).trans (hε Set.subset_union_left)
+
+include D in
+/-- **Constraints on steps split over parallel composition.** Runs of `c ∥ d` whose program
+steps are in `g` and environment steps in `r` are runs of two threads each taking program steps
+in `g` and environment steps in `r ∪ g`: a thread's environment is the outside environment or the
+other thread, whose steps are the whole's program steps. -/
+theorem iter_atom_conj_par_le (g r : Set (α × α)) (c d : C) :
+    iter (atom g r) ⋒ (c ∥ d) ≤
+      (iter (atom g (r ∪ g)) ⋒ c) ∥ (iter (atom g (r ∪ g)) ⋒ d) := by
+  refine conj_par_le (D := D) ?_ c d
+  rw [ParSpanLaws.left_iter, ParSpanLaws.right_iter]
+  calc (mergeView (iter (atom g r) : C) : D) ≤ iter (mergeView (atom g r)) :=
+        mergeView.map_iter_le _
+    _ = iter (mergeView (atom g r)) ⋒₂ iter (mergeView (atom g r)) := (conj₂_idem _).symm
+    _ ≤ _ := conj₂_mono (iter_mono (mergeView_atom_le_left (D := D) g r))
+        (iter_mono (mergeView_atom_le_right (D := D) g r))
+
+include D in
+/-- A guarantee (`guar g = iter (atom g univ)`) splits over parallel composition: the
+non-trivial half of Hayes's distributive law. -/
+theorem guar_conj_par_le (g : Set (α × α)) (c d : C) :
+    iter (atom g Set.univ) ⋒ (c ∥ d) ≤
+      (iter (atom g Set.univ) ⋒ c) ∥ (iter (atom g Set.univ) ⋒ d) := by
+  simpa only [Set.univ_union] using iter_atom_conj_par_le (D := D) g Set.univ c d
+
+end Split
 
 end ParSpan
 

@@ -496,11 +496,29 @@ abstract trajectory to be an abstract run, too strong for a relation. `CoupledRe
 as steps of pairs, are in `G` and whose environment steps are in `E`: those a forward simulation
 chooses. It is a congruence for `⨾` and iteration (conjoining an iterated atom distributes over
 `⨾`, `Subsystems`), compares steps with steps and assertions with assertions, and gives data
-refinement of blocks with `E` the block's environment (`Implements.of_coupledRefS`). It is not a
-congruence for `∥`: splitting the simulation's steps between threads, each thread's environment
-including the other's program steps, needs a law the algebra lacks (conjoining an iterated atom
-splitting over `∥`). The showcase's sequence numbers implementing an append-only log use it
+refinement of blocks with `E` the block's environment (`Implements.of_coupledRefS`). It is also a
+congruence for `∥` (`CoupledRefS.par`), splitting the simulation's steps between the threads,
+each thread's environment including the other's program steps. That split is not a
+rely-guarantee law but a property of `∥` as a span over two threads (`RGAlgebra/ParSpan.lean`):
+with the pullback along forgetting which thread acted (`mergeView`) and Frobenius for it, a
+constraint on `c ∥ d` splits between the threads whenever what becomes a run of it, seen on
+the two threads, lies within each thread's view of its share (`ParSpan.conj_par_le`); conjoined
+iterated atoms are an instance (`ParSpan.iter_atom_conj_par_le`), guarantees among them. Runs
+satisfy these laws (`Obs.Cmd.instParSpanLaws`, from `Cmd.push_conj_pull`). The showcase's
+sequence numbers implementing an append-only log use `CoupledRefS`
 (`Showcase/S6_DataRefinement.lean`).
+
+**The frame rule, and refining piece by piece (done).** A piece refined on its own states
+carries over to whole states that map onto them, each side run with its steps kept to what it
+owns (`keep`): `CoupledRefS.keep` (`RGAlgebra/Presheaf/CoupledRefFrame.lean`) gives the
+refinement under any coupling of the whole whose pieces are coupled, whatever it says of the
+rest, when the simulation's steps where the concrete side keeps its rest keep the abstract rest
+too and are the piece's simulation steps. Nothing is asked of the frame's coupling: whether the
+rest stays coupled is the bridge's concern (`Implements.of_coupledRefS`). With `CoupledRefS.par`,
+threads on separate components are refined one component at a time, each under its own coupling
+(`CoupledRefS.par_pieces`); two doubled counters are in `RGAlgebraTest/CoupledRefFrame.lean`.
+Pieces fixed in advance need no separating conjunction of commands; dynamic splits (ownership
+transfer) would, through a spatial span with its own Frobenius law, and are not done.
 
 Route A has the same (`RGAlgebra/LocalRefineSplit.lean`): the hiding theorem for split blocks
 (`hideV_of_split`), coupled refinement over one state (`CoupledRefV`), and the bridge
@@ -516,7 +534,7 @@ leaves the facts about relations, the leaf fact `qc b ⊆ transport R (qa b)` am
 
 - Negative tests need the `Obs` model (a wrong implementation must fail there).
 - Still to do: connecting `CoupledRef` to `ImplementsE` (done for `Implements`),
-  `Implements.of_rgt` with explicit environments, `CoupledRefS` for `∥` (needs a law),
+  `Implements.of_rgt` with explicit environments,
   `dr_vcgen rel` for blocks with an observable part beyond the transport rule's conditions,
   history ghosts beyond the start (`of_rgt_inv` covers invariants over the initial state), and
   backward simulation.

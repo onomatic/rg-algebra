@@ -19,4 +19,5 @@ import RGAlgebraTest.LocalVar
 import RGAlgebraTest.DataReifParity
 import RGAlgebraTest.DataReifCompose
 import RGAlgebraTest.DataReifAssert
+import RGAlgebraTest.CoupledRefFrame
 import RGAlgebraTest.Axioms

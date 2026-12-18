@@ -1,4 +1,6 @@
 import Obs.ParSpan
+import RGAlgebra.Presheaf.CoupledRefSim
+import Obs.Presheaf
 
 /-!
 # Constrained parallel composition, on runs
@@ -39,4 +41,28 @@ example (c d : K) (hc : c ⋒ fiter (atom Set.univ Set.univ) = c)
     ((c ⨾ fiter (ε Set.univ)) ∥ (d ⨾ fiter (ε Set.univ))) ⨾ skip = (c ⨾ skip) ∥ (d ⨾ skip) :=
   release_cut hc hd
 
+/-- Runs of `c ∥ d` whose program steps are in `g` and environment steps in `r` are runs of two
+threads, each with the other's steps as its environment's. -/
+example (g r : Set (ℕ × ℕ)) (c d : K) :
+    iter (atom g r) ⋒ (c ∥ d) ≤ (iter (atom g (r ∪ g)) ⋒ c) ∥ (iter (atom g (r ∪ g)) ⋒ d) :=
+  iter_atom_conj_par_le (D := K₂) g r c d
+
 end RGAlgebraTest.ParSpan
+
+namespace RGAlgebraTest.ParSpanCoupled
+
+open RGAlgebra RelyGuaranteeAlgebra
+
+/-- Over runs, coupled refinement by a simulation is a congruence for `∥`. -/
+example {γ α : Type} {R : Set (γ × α)} {G E : Set ((γ × α) × (γ × α))}
+    {c₁ c₂ : Obs.Cmd (Obs.Flagged.fails (Obs.Runs γ Obs.Agent))}
+    {a₁ a₂ : Obs.Cmd (Obs.Flagged.fails (Obs.Runs α Obs.Agent))}
+    (h₁ : CoupledRefS (K := fun σ => Obs.Cmd (Obs.Flagged.fails (Obs.Runs σ Obs.Agent)))
+      R G (E ∪ G) c₁ a₁)
+    (h₂ : CoupledRefS (K := fun σ => Obs.Cmd (Obs.Flagged.fails (Obs.Runs σ Obs.Agent)))
+      R G (E ∪ G) c₂ a₂) :
+    CoupledRefS (K := fun σ => Obs.Cmd (Obs.Flagged.fails (Obs.Runs σ Obs.Agent)))
+      R G E (c₁ ∥ c₂) (a₁ ∥ a₂) :=
+  h₁.par (D := Obs.Cmd (Obs.Flagged.fails (Obs.Runs (γ × α) Obs.Agent2))) h₂
+
+end RGAlgebraTest.ParSpanCoupled
