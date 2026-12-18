@@ -227,10 +227,17 @@ partial def splitGoal (g : MVarId) : MetaM (List MVarId) := g.withContext do
   let some gs ← tryApply g rule | return [g]
   return (← gs.mapM splitGoal).flatten
 
-/-- Close a side condition `gc ⊆ g` that is `rfl`, or leave it tagged `guar`. -/
-def guarSide (g : MVarId) : MetaM (List MVarId) := do
+/-- Close a side condition `gc ⊆ g` where `g` is `gc`, or a union with `gc` on one side, or
+leave it tagged `guar`. -/
+partial def guarSide (g : MVarId) : MetaM (List MVarId) := do
   if (← observing? (g.apply (← mkConstWithFreshMVarLevels ``Set.Subset.refl))).isSome then
     return []
+  for side in [``Set.subset_union_of_subset_left, ``Set.subset_union_of_subset_right] do
+    let st ← saveState
+    if let some gs ← observing? (g.apply (← mkConstWithFreshMVarLevels side)) then
+      let rest ← gs.mapM guarSide
+      if rest.all (·.isEmpty) then return []
+    st.restore
   tagAll [g] `guar
 
 mutual
@@ -375,7 +382,7 @@ program's steps in `gD`. The coupled refinement is handed to `coupled_vcgen`, an
 program's steps before it aborts are in `gD` to `guar_vcgen`. Left are the coupling's conditions,
 the start `hinit`, the simulation `hsim`, and under explicit environments their match `hE`;
 `with tac` is tried on each. -/
-syntax (name := drVcgenSim) "dr_vcgen " &"sim " term:max " using " term:max ", " term:max
+syntax (name := drVcgenSim) "dr_vcgen " &"sim " term:max " using " term ", " term
   (" with " tacticSeq)? : tactic
 
 @[tactic drVcgenSim] def evalDrVcgenSim : Tactic := fun stx => do

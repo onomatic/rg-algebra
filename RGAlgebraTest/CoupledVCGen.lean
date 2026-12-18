@@ -57,6 +57,10 @@ example (h : CoupledRef R (atom incY Set.univ ⨾ atom incY Set.univ : K ℕ) (a
 example (cap : ℕ) : Guarantees incY (bumpC cap ∥ bumpC cap) := by
   guar_vcgen
 
+/-- Threads stepping differently, under the union of their steps. -/
+example : Guarantees (incY ∪ incX) (iter (atom incY Set.univ) ∥ iter (atom incX Set.univ) : K ℕ) := by
+  guar_vcgen
+
 /-- A loop whose body may not step first is not bounded: the condition is left. -/
 example (h : (iter (atom incY Set.univ) : K ℕ) ≤ atom incY Set.univ ⨾ guar incY) :
     Guarantees incY (iter (iter (atom incY Set.univ)) : K ℕ) := by
