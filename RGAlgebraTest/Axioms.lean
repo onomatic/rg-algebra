@@ -20,6 +20,7 @@ import RGAlgebraTest.DataReifParity
 import RGAlgebraTest.DataReifCompose
 import RGAlgebraTest.DataReifAssert
 import RGAlgebraTest.CoupledRefFrame
+import RGAlgebraTest.CoupledVCGen
 
 /-!
 # What the library rests on

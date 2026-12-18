@@ -60,6 +60,7 @@ import RGAlgebra.RGSpecAttr
 import RGAlgebra.Contracts
 import RGAlgebra.RGVCGen
 import RGAlgebra.Presheaf.DataReifVCGen
+import RGAlgebra.Presheaf.CoupledVCGen
 import RGAlgebra.RGInterp
 import RGAlgebra.World
 import RGAlgebra.Generalize

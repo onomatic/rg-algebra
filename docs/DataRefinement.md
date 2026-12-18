@@ -544,6 +544,29 @@ bridges `Implements.of_coupledRef_guar` and `Implements.of_coupledRefS_guar` use
 showcase's two concurrent issuers keep their capacity checks
 (`Showcase/S6_DataRefinement.lean`).
 
+**Program against program, by tactic (done).** `RGAlgebra/Presheaf/CoupledVCGen.lean`:
+
+- `coupled_vcgen with tac` reduces `CoupledRefS R G E c a`, or `CoupledRef R c a`, by walking the
+  two programs in step and unfolding the user's definitions on either side. It pairs `iter` with
+  `iter`, `⨾` with `⨾`, `∥` with `∥` (the span over two threads comes from the instances, since
+  `D` is an out-parameter of `ParSpan`), `⊔` with `⊔`, atoms with atoms (conditions `step`,
+  `env`), and assertions and tests with their like (`cond`). Pairs of different shapes are left
+  as goals tagged `coupled`. The frame rule (`keep`) is applied by hand, because it needs the
+  pieces' couplings.
+- `guar_vcgen` proves `Guarantees g c` from the structure of `c`. A loop goes through its split:
+  `iter b ≤ guar g` holds when `b` takes a step in `g` first (`iter_le_guar`, by
+  `iter (c ⨾ iter c) = iter c`). A loop whose body may not step first is left as a `guar` goal,
+  since `iter (iter x) = ⊤`.
+- `dr_vcgen sim R using G2, gD with tac` reduces `Implements` through
+  `Implements.of_coupledRefS_guar`, or through `Implements.of_coupledRefS` when there is no
+  `ImmediateAborts`, and runs both tactics above. Only the start `hinit` and the simulation
+  `hsim` are left; those choose abstract states.
+
+Every condition is stated over states, with membership in the library's relations unfolded
+(`mem_relOn`, `mem_cplObs`, `mem_relPre`). Tests are in `RGAlgebraTest/CoupledVCGen.lean`: a
+doubled counter with a capacity, alone, in parallel, and as blocks. The showcase's issuer proofs
+are a `dr_vcgen sim` call each, plus the start and the simulation.
+
 **Limitations and what remains.**
 
 - Negative tests need the `Obs` model (a wrong implementation must fail there).
