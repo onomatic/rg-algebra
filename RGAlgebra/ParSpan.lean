@@ -15,7 +15,9 @@ Here the left thread's view `left c` relabels the right thread's steps as the en
 and `merge` forgets which thread acted. `ParSpan` adds the commands over two threads, `D`, to a
 rely-guarantee algebra `C` (`TwoThreadAlgebra`), with `left`, `right` and `merge`, related to
 `∥` by this one law (`ParSpan.par_span`). It is a mixin: `∥` stays primitive, the generic
-theory is unchanged, and results using the labels are marked.
+theory is unchanged, and results using the labels are marked. For commands over label types
+(`RGAlgebra.Labelled`) it, and `ParSpanLaws`, are theorems (`Labelled.parSpan`,
+`Labelled.parSpanLaws`).
 
 ## Constrained parallel composition
 

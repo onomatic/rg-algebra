@@ -28,7 +28,11 @@ declaration uses no axioms beyond Lean's own.
 
 ## Documents
 
-Design notes, written as the work went; each says at the top how much of it is built.
+Start with `docs/Map.md`: the layers, which class each model satisfies, which tactic takes which
+goal, and which data refinement theorem fits which situation. It is kept current.
+
+The rest are design notes, written as the work went; each says at the top how much of it is
+built.
 
 - `docs/Liberation.md`: liberation in the algebra, the runs model and the presheaf layer; local
   variable blocks; the two routes to data refinement.

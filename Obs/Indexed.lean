@@ -1,6 +1,6 @@
 import Obs.Functor
 import Obs.Par
-import Mathlib.Data.Fintype.Basic
+import RGAlgebra.Threads
 
 /-!
 # Observations indexed by labels
@@ -54,90 +54,60 @@ class Indexed (O : outParam Type*) (P : Type → Type*) [∀ L, SeqObs O (P L)] 
   linear (L : Type) : LinearPrefix (P L)
 
 /-- Who takes a step of one thread: the program or its environment. -/
-inductive Agent
-  | prog
-  | env
-  deriving DecidableEq
-
-instance : Fintype Agent := ⟨{.prog, .env}, by intro x; cases x <;> simp⟩
+abbrev Agent := RGAlgebra.Thread
 
 /-- Who takes a step of a pair of threads: the left thread, the right one, or the environment
 of both. -/
-inductive Agent2
-  | left
-  | right
-  | env
-  deriving DecidableEq
-
-instance : Fintype Agent2 := ⟨{.left, .right, .env}, by intro x; cases x <;> simp⟩
+abbrev Agent2 := RGAlgebra.Thread2
 
 /-- Who takes a step of three threads. -/
-inductive Agent3
-  | first
-  | second
-  | third
-  | env
-  deriving DecidableEq
+abbrev Agent3 := RGAlgebra.Thread3
 
-instance : Fintype Agent3 := ⟨{.first, .second, .third, .env}, by intro x; cases x <;> simp⟩
+namespace Agent
+
+@[match_pattern] abbrev prog : Agent := RGAlgebra.Thread.prog
+@[match_pattern] abbrev env : Agent := RGAlgebra.Thread.env
+
+end Agent
 
 namespace Agent2
 
+@[match_pattern] abbrev left : Agent2 := RGAlgebra.Thread2.left
+@[match_pattern] abbrev right : Agent2 := RGAlgebra.Thread2.right
+@[match_pattern] abbrev env : Agent2 := RGAlgebra.Thread2.env
+
 /-- The left thread's view: its own steps are the program's. -/
-def fst : Agent2 → Agent
-  | left => .prog
-  | right => .env
-  | env => .env
+abbrev fst : Agent2 → Agent := RGAlgebra.Thread2.fst
 
 /-- The right thread's view. -/
-def snd : Agent2 → Agent
-  | left => .env
-  | right => .prog
-  | env => .env
+abbrev snd : Agent2 → Agent := RGAlgebra.Thread2.snd
 
 /-- The merged view: either thread's step is the program's. -/
-def merge : Agent2 → Agent
-  | left => .prog
-  | right => .prog
-  | env => .env
+abbrev merge : Agent2 → Agent := RGAlgebra.Thread2.merge
 
 /-- Swap the threads. -/
-def swap : Agent2 → Agent2
-  | left => right
-  | right => left
-  | env => env
+abbrev swap : Agent2 → Agent2 := RGAlgebra.Thread2.swap
 
 end Agent2
 
 namespace Agent3
 
+@[match_pattern] abbrev first : Agent3 := RGAlgebra.Thread3.first
+@[match_pattern] abbrev second : Agent3 := RGAlgebra.Thread3.second
+@[match_pattern] abbrev third : Agent3 := RGAlgebra.Thread3.third
+@[match_pattern] abbrev env : Agent3 := RGAlgebra.Thread3.env
+
 /-- The pair of the first two threads. -/
-def init : Agent3 → Agent2
-  | first => .left
-  | second => .right
-  | third => .env
-  | env => .env
+abbrev init : Agent3 → Agent2 := RGAlgebra.Thread3.init
 
 /-- The first two threads merged, and the third. -/
-def initRest : Agent3 → Agent2
-  | first => .left
-  | second => .left
-  | third => .right
-  | env => .env
+abbrev initRest : Agent3 → Agent2 := RGAlgebra.Thread3.initRest
 
 /-- The pair of the last two threads. -/
-def tail : Agent3 → Agent2
-  | first => .env
-  | second => .left
-  | third => .right
-  | env => .env
+abbrev tail : Agent3 → Agent2 := RGAlgebra.Thread3.tail
 
 /-- The first thread, and the last two merged. -/
-def headTail : Agent3 → Agent2
-  | first => .left
-  | second => .right
-  | third => .right
-  | env => .env
+abbrev headTail : Agent3 → Agent2 := RGAlgebra.Thread3.headTail
 
 end Agent3
 

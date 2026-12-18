@@ -496,7 +496,7 @@ theorem relSteps_pp (r s : Set (S × S)) :
       preSteps Agent2.snd (labelled Agent.prog s)) = ∅ := by
   refine Set.eq_empty_iff_forall_notMem.mpr ?_
   rintro _ ⟨⟨a, k, b⟩, ⟨⟨h₁, -⟩, h₂, -⟩, -⟩
-  cases k <;> simp_all [Agent2.fst, Agent2.snd]
+  cases k <;> simp_all [RGAlgebra.Thread2.fst, RGAlgebra.Thread2.snd]
 
 theorem relSteps_pe (r s : Set (S × S)) :
     relSteps Agent2.merge (preSteps Agent2.fst (labelled Agent.prog r) ∩
@@ -506,7 +506,7 @@ theorem relSteps_pe (r s : Set (S × S)) :
   · rintro ⟨⟨a', k, b'⟩, ⟨⟨h₁, hr⟩, h₂, hs⟩, he⟩
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, rfl, rfl⟩ := he
-    cases k <;> simp_all [Agent2.fst, Agent2.snd, Agent2.merge, labelled]
+    cases k <;> simp_all [RGAlgebra.Thread2.fst, RGAlgebra.Thread2.snd, RGAlgebra.Thread2.merge, labelled]
   · rintro ⟨rfl, hr, hs⟩
     exact ⟨(a, .left, b), ⟨⟨rfl, hr⟩, rfl, hs⟩, rfl⟩
 
@@ -518,7 +518,7 @@ theorem relSteps_ee (r s : Set (S × S)) :
   · rintro ⟨⟨a', k, b'⟩, ⟨⟨h₁, hr⟩, h₂, hs⟩, he⟩
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, rfl, rfl⟩ := he
-    cases k <;> simp_all [Agent2.fst, Agent2.snd, Agent2.merge, labelled]
+    cases k <;> simp_all [RGAlgebra.Thread2.fst, RGAlgebra.Thread2.snd, RGAlgebra.Thread2.merge, labelled]
   · rintro ⟨rfl, hr, hs⟩
     exact ⟨(a, .env, b), ⟨⟨rfl, hr⟩, rfl, hs⟩, rfl⟩
 

@@ -127,6 +127,15 @@ From these, `Presheaf.liberationJunction` builds the instance. The runs model di
 - Frobenius for `∥`, by the cylinder of the span of `∥`;
 - commutation, by `libL_comm`.
 
+**Septraction and coimplication, in any presheaf.** `RGAlgebra/Presheaf/Sept.lean` gives
+convolution over a span of state maps, `conv f g h c d = h_! (f* c ⋒ g* d)`, and septraction
+(the legs the part, the whole and the rest) with coimplication, its right adjoint where it keeps
+magic. Liberation by `P` is their closure. With `P` the unit of `⋒` and the whole the apex itself,
+it is pull after push, so liberating a variable is septraction and coimplication over the span
+forgetting it (`Presheaf.cyl_eq_lib`), from the presheaf laws alone. This is the presheaf-level
+form of the runs model's `lib_eq_sept`. Parallel composition is the same shape over thread
+labels instead of states (`RGAlgebra.Labelled.par`).
+
 ## 4. Local variable blocks
 
 `RGAlgebra/LocalVar.lean`, after Isabelle's `Local.thy`:

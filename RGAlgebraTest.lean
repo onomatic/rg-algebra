@@ -23,4 +23,5 @@ import RGAlgebraTest.CoupledRefFrame
 import RGAlgebraTest.CoupledVCGen
 import RGAlgebraTest.DataReifEnvSim
 import RGAlgebraTest.LibStages
+import RGAlgebraTest.Labels
 import RGAlgebraTest.Axioms

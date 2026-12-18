@@ -131,28 +131,28 @@ noncomputable instance instParSpanLaws :
     rw [pull_stepCmd, stepCmd_eq]
     congr 1
     ext ⟨a, l, b⟩
-    cases l <;> simp [preSteps, labelled, Agent2.fst]
+    cases l <;> simp [preSteps, labelled, RGAlgebra.Thread2.fst]
   left_env r := by
     change pull (Indexed.rel (P := Runs S) Agent2.fst) (stepCmd Agent.env r) =
       stepCmd Agent2.right r ⊔ stepCmd Agent2.env r
     rw [pull_stepCmd, stepCmd_eq, stepCmd_eq, ← stepsCmd_union]
     congr 1
     ext ⟨a, l, b⟩
-    cases l <;> simp [preSteps, labelled, Agent2.fst]
+    cases l <;> simp [preSteps, labelled, RGAlgebra.Thread2.fst]
   right_step r := by
     change pull (Indexed.rel (P := Runs S) Agent2.snd) (stepCmd Agent.prog r) =
       stepCmd Agent2.right r
     rw [pull_stepCmd, stepCmd_eq]
     congr 1
     ext ⟨a, l, b⟩
-    cases l <;> simp [preSteps, labelled, Agent2.snd]
+    cases l <;> simp [preSteps, labelled, RGAlgebra.Thread2.snd]
   right_env r := by
     change pull (Indexed.rel (P := Runs S) Agent2.snd) (stepCmd Agent.env r) =
       stepCmd Agent2.left r ⊔ stepCmd Agent2.env r
     rw [pull_stepCmd, stepCmd_eq, stepCmd_eq, ← stepsCmd_union]
     congr 1
     ext ⟨a, l, b⟩
-    cases l <;> simp [preSteps, labelled, Agent2.snd]
+    cases l <;> simp [preSteps, labelled, RGAlgebra.Thread2.snd]
   left_conj c d :=
     pull_conj _ (Indexed.resp_rel (P := Runs S) _) (Indexed.wlift_rel agent2_fst_surjective) c d
   right_conj c d :=
@@ -196,14 +196,14 @@ noncomputable instance instParSpanLaws :
     rw [pull_stepCmd, stepCmd_eq, stepCmd_eq, ← stepsCmd_union]
     congr 1
     ext ⟨a, l, b⟩
-    cases l <;> simp [preSteps, labelled, Agent2.merge]
+    cases l <;> simp [preSteps, labelled, RGAlgebra.Thread2.merge]
   mergeView_env r := by
     change pull (Indexed.rel (P := Runs S) Agent2.merge) (stepCmd Agent.env r) =
       stepCmd Agent2.env r
     rw [pull_stepCmd, stepCmd_eq]
     congr 1
     ext ⟨a, l, b⟩
-    cases l <;> simp [preSteps, labelled, Agent2.merge]
+    cases l <;> simp [preSteps, labelled, RGAlgebra.Thread2.merge]
   left_iter := pull_rel_iter Agent2.fst
   right_iter := pull_rel_iter Agent2.snd
 

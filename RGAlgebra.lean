@@ -54,6 +54,11 @@ import RGAlgebra.Presheaf.DataReif
 import RGAlgebra.Presheaf.DataReifSplit
 import RGAlgebra.Presheaf.CoupledRefSim
 import RGAlgebra.Presheaf.CoupledRefFrame
+import RGAlgebra.Threads
+import RGAlgebra.Presheaf.Labels
+import RGAlgebra.Presheaf.LabelSteps
+import RGAlgebra.Presheaf.LabelSpan
+import RGAlgebra.Presheaf.Sept
 import RGAlgebra.Presheaf.DataReifEnv
 import RGAlgebra.Presheaf.DataReifEnvSim
 import RGAlgebra.Presheaf.Liberation
