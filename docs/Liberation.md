@@ -1,7 +1,7 @@
 # Liberation, local variables and the two routes to data refinement
 
-Status, 17 December 2026: sections 1–5 are built, both routes to data refinement included.
-Section 6 lists what is left.
+Status, 18 December 2026: sections 1–5 are built, both routes to data refinement included, and
+every class has a model in runs. Section 6 lists what is left.
 
 Liberation was first explored several ways: from `∥` with a relative adjoint, on presentations,
 by septraction in separation logic, and in an older trace model. That work is in the archive
@@ -72,6 +72,35 @@ spurious. Both follow from the junction law.
   the legs rearranged (`Obs/Liberation.lean`);
 - the convolution over the havoc span `σ ← σ × a → σ`: forget the value of `x`, then set `x`
   (`lib_eq_havoc`).
+
+### Liberation at the first and last states
+
+`Obs/LibStages.lean` makes commands over runs an instance of `LiberationStages`
+(`Obs.Cmd.instLiberationStages`), so Meinicke and Hayes's stage laws have a model. Changing one
+end of a run is not a relabelling of states, so the construction is a different one. Over runs,
+each of `E`, `F` and `L` is a saturation: the runs that are equivalent to one of the command's.
+The equivalences are:
+
+- for `E`, the same run after forgetting `x` (`lib_eq_sat`);
+- for `F`, the same run with `x` varied in its first state;
+- for `L`, the same run with `x` varied in its last state.
+
+A saturation by an equivalence that respects the order of observations is a closure with the
+cylindric law, preserves joins, and commutes with another when their relations commute. So the
+lattice laws, (21) for `F` and `L`, and (37)–(41) are facts about relations on runs.
+
+- (66) comes from presenting `F` also as a cylindrification, along setting `x` in the first
+  state to a fixed value. The relabelling lands in the runs whose first state has that value.
+- The `≤` halves of the sequential laws (59) and (60) come from `lib_seq_le`, which the runs
+  model already has.
+- For the `≥` halves, two runs that are each like one of the commands' runs up to `x` are
+  joined. Moving the first state of the second run, or the last state of the first, makes them
+  meet at the junction.
+
+`L` leaves a run that aborts alone. An abort's observations include every extension of it, and
+varying its last state would have to vary those extensions too. So in the model, an immediate
+abort's state is liberated by `F` and `E` but not by `L`. All the laws hold this way, and the
+choice is not visible in them.
 
 ## 3. In the presheaf layer: pull after push
 
@@ -207,8 +236,5 @@ over one state with lenses, or when the result must hold in any model of the alg
 
 ## 6. What is left
 
-- **`LiberationStages` in the runs model.** First-state and last-state liberation change one end
-  of a run only. That is not a relabelling of states, so it is a new construction in `Obs`, for
-  runs at least. Until it is built, the stages class has no model in the library.
 - **A bridge theorem in the runs model:** a route-A block equals the pullback of the route-B
   block.
