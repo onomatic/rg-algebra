@@ -21,7 +21,7 @@ enough (`ImplementsE.of_push`, `ImplementsE.of_pull`).
 
 ## Main definitions
 
-* `envOf E` : an environment whose steps are in `E`.
+* `envOf E` : an environment whose steps are in `E` (in `RGAlgebra.DataReif`).
 * `blockE v E init c` : what can be observed of `c` through `v`, under the environment `E`.
 * `ImplementsE`, and `blockCE`, `ImplementsCE` for programs returning values.
 
@@ -30,7 +30,6 @@ enough (`ImplementsE.of_push`, `ImplementsE.of_pull`).
 * `block_eq_blockE`, `implements_iff_implementsE` : blocks are the case `E = obsOnly v`.
 * `ImplementsE.env_mono` : a smaller concrete or larger abstract environment keeps it.
 * `ImplementsE.of_push`, `ImplementsE.of_pull` : for a retrieve function.
-* `ImplementsE.of_coupling` : a coupling kept by both programs and both environments.
 * `blockE_le_of_rely_conj`, `blockCE_le_of_rely_conj` : a refinement under the rely of the
   block's environment holds inside the block (`rely_conj_envOf`).
 * `blockE_erase_assert` : an assertion the code before it establishes under that rely is erased.
@@ -48,10 +47,6 @@ variable {K : Type → Type u} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Te
 section Block
 
 variable {σ U : Type}
-
-variable (K) in
-/-- An environment whose steps are in `E`. -/
-def envOf (E : Set (σ × σ)) : K σ := iter (atom Set.univ E)
 
 omit [Presheaf K] in
 theorem envOf_mono {E E' : Set (σ × σ)} (h : E ⊆ E') : (envOf K E : K σ) ≤ envOf K E' :=
@@ -87,12 +82,6 @@ block (`blockE_le_of_rely_conj`). Code under interference rarely satisfies a Hoa
 its own, since the environment may act anywhere, but it may once closed under the rely
 (`RGAlgebra.RelyClose`); so an assertion that the code before it establishes there is erased
 from the block (`blockE_erase_assert`). -/
-
-omit [Presheaf K] in
-/-- An environment never aborts. -/
-theorem envOf_le_chaos (E : Set (σ × σ)) : (envOf K E : K σ) ≤ chaos := by
-  rw [envOf, chaos_eq_iter]
-  exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
 
 omit [Presheaf K] in
 /-- An environment within a rely clips the rely's abort: relying on what the environment keeps
@@ -214,119 +203,6 @@ def coupledRunE (R : Set (γ × α)) (Ea : Set (α × α)) (B : Set (γ × γ)) 
     K (U × γ × α) :=
   τ Q ⨾ iter (atom (relOn (cpl vc va R)) (relOn (cpl vc va R) ∩ relPre (aOf va) Ea) ⊔
     ε (relOn (cpl vc va R) ∩ relPre (aOf va) Ea ∩ relPre (cOf vc) B) ⨾ ⊤)
-
-/-- **Data refinement by a coupling, each side under its environment.** Suppose:
-
-* `hE` : from coupled states with the same observable part, a step of the concrete environment
-  is matched by a step of the abstract environment that keeps them coupled;
-* `hinit` : each concrete start is coupled to an abstract one;
-* `hshape` : the concrete block takes program steps of `gD`, which keep the concrete state
-  coupled (`hgD`), and aborts only after an environment step of `B`, a step of the concrete
-  environment (`hB`);
-* `hint` : pulled up to coupled states and kept coupled at every step, the environment's steps
-  allowed by the abstract environment, the concrete block is the abstract block pulled up.
-
-Then the concrete data structure implements the abstract one. With `Ec = obsOnly vc` and
-`Ea = obsOnly va`, `hE` is `Implements.of_coupling`'s `hR`. -/
-theorem ImplementsE.of_coupling [Nonempty γ] [Nonempty α] (R : Set (γ × α))
-    {Ec : Set (γ × γ)} {Ea : Set (α × α)} {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α}
-    {gD B : Set (γ × γ)}
-    (hE : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ Ec →
-      ∃ a', (a, a') ∈ Ea ∧ (c', a') ∈ R ∧ vc.get c' = va.get a')
-    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a) (hB : B ⊆ Ec)
-    (hshape : τ ic ⨾ (mc ⋒ envOf K Ec) ≤ iter (atom gD Ec ⊔ ε B ⨾ ⊤))
-    (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R)
-    (hint : pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ envOf K Ec)) ⋒
-        coupledRunE vc va R Ea B (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ≤
-      pull (aOf va) (τ ia ⨾ (ma ⋒ envOf K Ea))) :
-    ImplementsE vc Ec ic mc va Ea ia ma := by
-  set Rp := cpl vc va R
-  set Q0 := Rp ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia
-  set X : K γ := τ ic ⨾ (mc ⋒ envOf K Ec)
-  set W : K (U × γ × α) := coupledRunE vc va R Ea B Q0
-  have hpc := cOf_surjective (α := α) vc
-  have hpa := aOf_surjective (γ := γ) va
-  -- Coupled states share their observable part.
-  have hRp : ∀ p ∈ Rp, vc.get (cOf vc p) = va.get (aOf va p) := fun p _ => by
-    change vc.get (vc.set p.2.1 p.1) = va.get (va.set p.2.2 p.1)
-    rw [vc.get_set, va.get_set]
-  -- A coupled state for a concrete and an abstract state with the same observable part.
-  have hmk : ∀ c a, (c, a) ∈ R → vc.get c = va.get a →
-      ((vc.get c, c, a) : U × γ × α) ∈ Rp ∧ cOf vc (vc.get c, c, a) = c ∧
-        aOf va (vc.get c, c, a) = a := by
-    intro c a hca hg
-    have hc : cOf vc ((vc.get c, c, a) : U × γ × α) = c := vc.set_get c
-    have ha : aOf va ((vc.get c, c, a) : U × γ × α) = a := by
-      change va.set a (vc.get c) = a
-      rw [hg, va.set_get]
-    refine ⟨?_, hc, ha⟩
-    change (cOf vc _, aOf va _) ∈ R
-    rw [hc, ha]
-    exact hca
-  -- A step of the concrete environment lifts to one the abstract environment allows.
-  have hlift_env : ∀ p ∈ Rp, ∀ y, (cOf vc p, y) ∈ Ec →
-      ∃ p' ∈ Rp, cOf vc p' = y ∧ (p, p') ∈ relOn Rp ∩ relPre (aOf va) Ea := by
-    intro p hp y hy
-    obtain ⟨a', ha', hya', hg'⟩ := hE _ _ _ hp (hRp p hp) hy
-    obtain ⟨hp', hc', haa'⟩ := hmk y a' hya' hg'
-    refine ⟨_, hp', hc', ⟨hp, hp'⟩, ?_⟩
-    change (aOf va p, aOf va _) ∈ Ea
-    rw [haa']
-    exact ha'
-  -- So does one after which the concrete block aborts.
-  have hlift_ab : ∀ p ∈ Rp, ∀ y, (cOf vc p, y) ∈ B →
-      ∃ p', cOf vc p' = y ∧ (p, p') ∈ relOn Rp ∩ relPre (aOf va) Ea ∩ relPre (cOf vc) B := by
-    intro p hp y hy
-    obtain ⟨p', -, hp'y, hpp'⟩ := hlift_env p hp y (hB hy)
-    refine ⟨p', hp'y, hpp', ?_⟩
-    change (cOf vc p, cOf vc p') ∈ B
-    rw [hp'y]
-    exact hy
-  -- A program step from a coupled state to a coupled concrete state lifts.
-  have hlift_prog : ∀ p ∈ Rp, ∀ y, (cOf vc p, y) ∈ gD →
-      ∃ p' ∈ Rp, cOf vc p' = y ∧ (p, p') ∈ relOn Rp := by
-    intro p hp y hy
-    obtain ⟨a, hya, hyg⟩ := hgD _ _ hy ⟨aOf va p, hp, hRp p hp⟩
-    obtain ⟨hp', hc', -⟩ := hmk y a hya hyg
-    exact ⟨_, hp', hc', hp, hp'⟩
-  have htQ : (τ Q0 ⨾ τ Rp : K (U × γ × α)) = τ Q0 := by
-    rw [test_seq, inf_eq_left.mpr fun p hp => hp.1.1]
-  -- 1. The concrete block lifts to coupled runs.
-  have hstart : (τ ic : K γ) ≤ push (cOf (α := α) vc) (τ Q0) := by
-    refine (test_mono fun c hc => ?_).trans (test_image_le _ hpc Q0)
-    obtain ⟨a, ha, hca, hg⟩ := hinit c hc
-    obtain ⟨hp, hc', ha'⟩ := hmk c a hca hg
-    refine ⟨_, ⟨⟨hp, ?_⟩, ?_⟩, hc'⟩
-    · change cOf vc _ ∈ ic
-      rw [hc']
-      exact hc
-    · change aOf va _ ∈ ia
-      rw [ha']
-      exact ha
-  have hlift : X ≤ push (cOf (α := α) vc) W := by
-    have h := push_seq_iter_abort_le (cOf vc) hpc Rp hlift_prog hlift_env hlift_ab
-      (τ Q0 : K (U × γ × α))
-    rw [htQ] at h
-    calc X = τ ic ⨾ X := by rw [← SeqAlgebra.seq_assoc, test_seq, inf_idem]
-      _ ≤ push (cOf (α := α) vc) (τ Q0) ⨾ iter (atom gD Ec ⊔ ε B ⨾ ⊤) := seq_mono hstart hshape
-      _ ≤ push (cOf (α := α) vc) W := h
-  -- 2. The coupled runs of the concrete block are the abstract block's.
-  have hfrob : X ≤ push (cOf (α := α) vc) (W ⋒ pull (cOf (α := α) vc) X) := by
-    rw [push_conj_pull _ hpc]
-    calc X = X ⋒ X := (conj_idem X).symm
-      _ ≤ _ := conj_mono hlift le_rfl
-  have hint' : push (aOf va) (W ⋒ pull (cOf (α := α) vc) X) ≤ τ ia ⨾ (ma ⋒ envOf K Ea) := by
-    rw [gc, conj_comm]
-    exact hint
-  -- 3. Pushed down to the observable part along either projection.
-  calc blockE vc Ec ic mc = push vc.get X := rfl
-    _ ≤ push vc.get (push (cOf (α := α) vc) (W ⋒ pull (cOf (α := α) vc) X)) :=
-        push_mono _ hfrob
-    _ = push Prod.fst (W ⋒ pull (cOf (α := α) vc) X) := by
-        rw [← push_comp, get_comp_cOf vc]
-    _ = push va.get (push (aOf va) (W ⋒ pull (cOf (α := α) vc) X)) := by
-        rw [← push_comp, get_comp_aOf va]
-    _ ≤ blockE va Ea ia ma := push_mono _ hint'
 
 end Coupled
 

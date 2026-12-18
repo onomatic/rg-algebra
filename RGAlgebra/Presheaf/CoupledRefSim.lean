@@ -28,7 +28,11 @@ from Frobenius for forgetting which thread acted (`ParSpan.iter_atom_conj_par_le
 * `CoupledRefS.of_coupledRef`, `CoupledRefS.mono`.
 * `CoupledRefS.seq`, `CoupledRefS.iter`, `CoupledRefS.atom`, `CoupledRefS.assert_le`.
 * `CoupledRefS.par` : with a span over two threads at the coupled states.
+* `of_coupledRefS_liftG` : the core, for any environments; `Implements.of_coupledRefS_lift` is
+  its case for blocks.
 * `Implements.of_coupledRefS` : coupled refinement by a simulation gives data refinement.
+* `Implements.of_coupledRef`, `Implements.of_coupledRef_guar` : so does coupled refinement,
+  through the simulation of every coupled step.
 * `Implements.of_coupledRefS_guar` : the same for a program guaranteeing its steps, as threads
   with assertions in parallel do.
 -/
@@ -140,20 +144,25 @@ section Bridge
 
 variable {γ α U : Type} (vc : LawfulLens γ U) (va : LawfulLens α U)
 
-/-- Coupled refinement by a simulation gives data refinement of the blocks, for a concrete block
-that lifts to coupled runs along the simulation (`CoupledLift`). -/
-theorem Implements.of_coupledRefS_lift [Nonempty γ] [Nonempty α] (R : Set (γ × α))
-    (G2 : Set ((γ × α) × (γ × α))) {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α}
-    (hL : CoupledLift vc va R G2 ic ia mc)
-    (h : CoupledRefS (cplObs vc va R) G2 (envPair vc va) mc ma) :
-    Implements vc ic mc va ia ma := by
+/-- **Coupled refinement by a simulation gives data refinement**, for a concrete block that lifts
+to coupled runs with environment steps `Ecpl`, which seen as pairs are steps of `E2`, the
+environment of the coupled refinement, whose abstract parts are steps of `Ea`. Its special cases
+are `Implements.of_coupledRefS_lift`, for blocks, and `ImplementsE.of_coupledRefS_lift`, for
+explicit environments. -/
+theorem of_coupledRefS_liftG [Nonempty γ] [Nonempty α] (R : Set (γ × α))
+    (G2 : Set ((γ × α) × (γ × α))) {Ec : Set (γ × γ)} {Ea : Set (α × α)}
+    {Ecpl : Set ((U × γ × α) × (U × γ × α))} {E2 : Set ((γ × α) × (γ × α))} {ic : Set γ}
+    {ia : Set α} {mc : K γ} {ma : K α} (hL : CoupledLiftG vc va R G2 Ec Ecpl ic ia mc)
+    (hER : Ecpl ⊆ relOn (cpl vc va R))
+    (hpair : ∀ x ∈ Ecpl, (pairOf vc va x.1, pairOf vc va x.2) ∈ E2)
+    (hE2 : ∀ x ∈ relOn (cplObs vc va R) ∩ E2, (x.1.2, x.2.2) ∈ Ea)
+    (h : CoupledRefS (cplObs vc va R) G2 E2 mc ma) :
+    push vc.get (τ ic ⨾ (mc ⋒ envOf K Ec)) ≤ push va.get (τ ia ⨾ (ma ⋒ envOf K Ea)) := by
   set Ro := cplObs vc va R
-  refine Implements.of_lift vc va R G2 hL ?_
-  -- The coupled runs, seen as pairs, are runs between states of `Ro` whose steps are the
-  -- simulation's, and the concrete block beside them is the concrete program's.
-  set X : K γ := τ ic ⨾ (mc ⋒ hideEnv K vc)
+  refine of_liftG vc va R G2 hL ?_
+  set X : K γ := τ ic ⨾ (mc ⋒ envOf K Ec)
   set S0 : Set (γ × α) := {x | x ∈ Ro ∧ x.1 ∈ ic ∧ x.2 ∈ ia}
-  set J : K (γ × α) := iter (atom (relOn Ro ∩ G2) (relOn Ro ∩ envPair vc va))
+  set J : K (γ × α) := iter (atom (relOn Ro ∩ G2) (relOn Ro ∩ E2))
   have hRo : ∀ p ∈ cpl vc va R, pairOf vc va p ∈ Ro := fun p hp => by
     refine ⟨hp, ?_⟩
     change vc.get (vc.set p.2.1 p.1) = va.get (va.set p.2.2 p.1)
@@ -169,56 +178,45 @@ theorem Implements.of_coupledRefS_lift [Nonempty γ] [Nonempty α] (R : Set (γ 
     rw [pull_test]
     exact test_mono fun p hp => ⟨hRo p hp.1.1, hp.1.2, hp.2⟩
   have hpushI : push (pairOf vc va) (iter (atom (relOn (cpl vc va R) ∩
-      relPre (pairOf vc va) G2) (relOn (cpl vc va R) ∩ hidFix)) : K (U × γ × α)) ≤ J := by
+      relPre (pairOf vc va) G2) Ecpl) : K (U × γ × α)) ≤ J := by
     refine push_iter_le _ (push_atom_le _ ?_ ?_)
     · rintro x ⟨⟨hp, hp'⟩, hG⟩
       exact ⟨⟨hRo _ hp, hRo _ hp'⟩, hG⟩
-    · rintro ⟨⟨u, c, a⟩, ⟨u', c', a'⟩⟩ ⟨⟨hp, hp'⟩, he⟩
-      refine ⟨⟨hRo _ hp, hRo _ hp'⟩, u', ?_⟩
-      change (c, a) = (c', a') at he
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-      change (vc.set c u', va.set a u') = (vc.set (vc.set c u) u', va.set (va.set a u) u')
-      rw [vc.set_set, va.set_set]
+    · intro x hx
+      exact ⟨⟨hRo _ (hER hx).1, hRo _ (hER hx).2⟩, hpair x hx⟩
   have hrange : pull (pairOf vc va) (pull Prod.fst X) =
       pull (pairOf vc va) (τ (Set.range (pairOf vc va)) ⨾ pull Prod.fst X) := by
     rw [(pull (pairOf vc va)).map_seq (τ (Set.range (pairOf vc va))), pull_test,
       Set.preimage_range, show (τ Set.univ : K (U × γ × α)) = nil from test_top, nil_seq]
-  have hHc : (hideEnv K vc : K γ) ≤ chaos := by
-    rw [hideEnv, chaos_eq_iter]
-    exact iter_mono (atom_mono le_rfl (Set.subset_univ _))
   have hPm : pull (Prod.fst : γ × α → γ) X ≤ pull Prod.fst mc :=
-    (pull _).map_mono ((test_seq_le _ _).trans ((conj_mono le_rfl hHc).trans (conj_chaos _).le))
+    (pull _).map_mono ((test_seq_le _ _).trans
+      ((conj_mono le_rfl (envOf_le_chaos Ec)).trans (conj_chaos _).le))
   -- The runs of `J` are runs staying in `Ro` and runs of the simulation's steps.
-  have hJ2 : J ≤ iter (atom (relOn Ro) (relOn Ro)) ⋒ iter (atom G2 (envPair vc va)) :=
+  have hJ2 : J ≤ iter (atom (relOn Ro) (relOn Ro)) ⋒ iter (atom G2 (E2)) :=
     (conj_idem J).symm.le.trans (conj_mono
       (iter_mono (atom_mono Set.inter_subset_left Set.inter_subset_left))
       (iter_mono (atom_mono Set.inter_subset_right Set.inter_subset_right)))
-  have hcr : τ Ro ⨾ ((iter (atom (relOn Ro) (relOn Ro)) ⋒ iter (atom G2 (envPair vc va))) ⋒
+  have hcr : τ Ro ⨾ ((iter (atom (relOn Ro) (relOn Ro)) ⋒ iter (atom G2 (E2))) ⋒
       pull Prod.fst mc) ≤ pull Prod.snd ma :=
-    calc τ Ro ⨾ ((iter (atom (relOn Ro) (relOn Ro)) ⋒ iter (atom G2 (envPair vc va))) ⋒
+    calc τ Ro ⨾ ((iter (atom (relOn Ro) (relOn Ro)) ⋒ iter (atom G2 (E2))) ⋒
           pull Prod.fst mc)
         = τ Ro ⨾ ((pull Prod.fst mc ⋒ iter (atom (relOn Ro) (relOn Ro))) ⋒
-            iter (atom G2 (envPair vc va))) := by ac_rfl
+            iter (atom G2 (E2))) := by ac_rfl
       _ = (τ Ro ⨾ (pull Prod.fst mc ⋒ iter (atom (relOn Ro) (relOn Ro)))) ⋒
-            (τ Ro ⨾ iter (atom G2 (envPair vc va))) := Tests.test_seq_conj _ _ _
-      _ ≤ ((τ Ro ⨾ pull Prod.fst mc) ⋒ within Ro) ⋒ iter (atom G2 (envPair vc va)) := by
+            (τ Ro ⨾ iter (atom G2 (E2))) := Tests.test_seq_conj _ _ _
+      _ ≤ ((τ Ro ⨾ pull Prod.fst mc) ⋒ within Ro) ⋒ iter (atom G2 (E2)) := by
           rw [Tests.test_seq_conj]
           exact conj_mono le_rfl (test_seq_le _ _)
       _ ≤ pull Prod.snd ma := h
-  have hJ : τ S0 ⨾ J ≤ pull Prod.snd (hideEnv K va) := by
+  have hJ : τ S0 ⨾ J ≤ pull Prod.snd (envOf K Ea) := by
     refine (test_seq_le _ _).trans ?_
-    rw [hideEnv, pull_iter, pull_atom, relPre_univ]
-    refine iter_mono (atom_mono (Set.subset_univ _) ?_)
-    rintro ⟨⟨c, a⟩, ⟨c', a'⟩⟩ ⟨-, u, he⟩
-    change (c', a') = (vc.set c u, va.set a u) at he
-    obtain ⟨-, rfl⟩ := Prod.mk.inj he
-    change va.set a (va.get (va.set a u)) = va.set a u
-    rw [va.get_set]
+    rw [envOf, pull_iter, pull_atom, relPre_univ]
+    exact iter_mono (atom_mono (Set.subset_univ _) fun x hx => hE2 x hx)
   have hM : τ S0 ⨾ (J ⋒ pull Prod.fst X) ≤ pull Prod.snd ma :=
     (seq_mono (test_mono fun x hx => hx.1) (conj_mono hJ2 hPm)).trans hcr
   calc push (pairOf vc va) (τ (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ⨾
         (iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) G2)
-          (relOn (cpl vc va R) ∩ hidFix)) ⋒ pull (pairOf vc va) (pull Prod.fst X)))
+          Ecpl) ⋒ pull (pairOf vc va) (pull Prod.fst X)))
       ≤ τ S0 ⨾ (J ⋒ pull Prod.fst X) := by
         refine (push_seq_le _ _ _).trans (seq_mono hpush1 ?_)
         rw [hrange, push_conj_pull_test]
@@ -226,10 +224,91 @@ theorem Implements.of_coupledRefS_lift [Nonempty γ] [Nonempty α] (R : Set (γ 
     _ = τ (Prod.snd ⁻¹' ia) ⨾ ((τ S0 ⨾ J) ⋒ (τ S0 ⨾ (J ⋒ pull Prod.fst X))) := by
         rw [← Tests.test_seq_conj, ← conj_assoc, conj_idem, ← SeqAlgebra.seq_assoc, test_seq,
           inf_eq_right.mpr fun x hx => hx.2.2]
-    _ ≤ τ (Prod.snd ⁻¹' ia) ⨾ (pull Prod.snd (hideEnv K va) ⋒ pull Prod.snd ma) :=
+    _ ≤ τ (Prod.snd ⁻¹' ia) ⨾ (pull Prod.snd (envOf K Ea) ⋒ pull Prod.snd ma) :=
         seq_mono_right _ (conj_mono hJ hM)
-    _ = pull Prod.snd (τ ia ⨾ (ma ⋒ hideEnv K va)) := by
+    _ = pull Prod.snd (τ ia ⨾ (ma ⋒ envOf K Ea)) := by
         rw [(pull _).map_seq, pull_test, pull_conj _ hsnd, conj_comm]
+
+/-- Coupled refinement by a simulation gives data refinement of the blocks, for a concrete block
+that lifts to coupled runs along the simulation (`CoupledLift`). -/
+theorem Implements.of_coupledRefS_lift [Nonempty γ] [Nonempty α] (R : Set (γ × α))
+    (G2 : Set ((γ × α) × (γ × α))) {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α}
+    (hL : CoupledLift vc va R G2 ic ia mc)
+    (h : CoupledRefS (cplObs vc va R) G2 (envPair vc va) mc ma) :
+    Implements vc ic mc va ia ma := by
+  refine of_coupledRefS_liftG vc va R G2 hL Set.inter_subset_left ?_ ?_ h
+  -- Coupled steps fixing the hidden parts change the observable part alike on both sides.
+  · rintro ⟨⟨u, c, a⟩, ⟨u', c', a'⟩⟩ ⟨-, he⟩
+    refine ⟨u', ?_⟩
+    change (c, a) = (c', a') at he
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+    change (vc.set c u', va.set a u') = (vc.set (vc.set c u) u', va.set (va.set a u) u')
+    rw [vc.set_set, va.set_set]
+  -- So the abstract side changes only the observable part.
+  · rintro ⟨⟨c, a⟩, ⟨c', a'⟩⟩ ⟨-, u, he⟩
+    change (c', a') = (vc.set c u, va.set a u) at he
+    obtain ⟨-, rfl⟩ := Prod.mk.inj he
+    change va.set a (va.get (va.set a u)) = va.set a u
+    rw [va.get_set]
+
+/-- Coupled refinement of the bodies gives data refinement of the blocks, for a concrete block
+that lifts to coupled runs (`CoupledLift`). -/
+theorem Implements.of_coupledRef_lift [Nonempty γ] [Nonempty α]
+    (R : Set (γ × α)) {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α}
+    (hL : CoupledLift vc va R Set.univ ic ia mc)
+    (h : CoupledRef (cplObs vc va R) mc ma) :
+    Implements vc ic mc va ia ma :=
+  Implements.of_coupledRefS_lift vc va R Set.univ hL (.of_coupledRef h)
+
+omit [Presheaf K] in
+/-- A step of `gD` from a coupled state is matched by the step of pairs keeping the coupling. -/
+theorem sim_univ_of_keeps (R : Set (γ × α)) {gD : Set (γ × γ)}
+    (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R) :
+    ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ (Set.univ : Set _) :=
+  fun c a c' hca hg hc =>
+    let ⟨a', ha', hg'⟩ := hgD c c' hc ⟨a, hca, hg⟩
+    ⟨a', ha', hg', Set.mem_univ _⟩
+
+/-- **Coupled refinement of the bodies gives data refinement of the blocks.** Suppose:
+
+* `hR`, `hinit` : changing the observable part keeps the coupling, and each concrete start is
+  coupled to an abstract one;
+* `hsplit`, `hn`, `ha` : the concrete program splits into what it does without aborting and the
+  runs after which it aborts, both taking program steps of `gD` (assertions split by
+  `AbortSplit.assert`);
+* `hgD` : those steps keep a concrete state coupled;
+* `h` : coupled refinement of the programs, between states with the same observable part.
+
+Then the concrete data structure implements the abstract one. The abstract program need abort
+only where the concrete one does, so assertions are refined by assertions. -/
+theorem Implements.of_coupledRef [Nonempty γ] [Nonempty α] [∀ σ, Subsystems.{v} (K σ) σ]
+    [∀ σ, InfiniteSync (K σ) σ]
+    (R : Set (γ × α)) {ic : Set γ} {ia : Set α} {mc mn mab : K γ} {ma : K α}
+    {gD : Set (γ × γ)}
+    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
+    (hsplit : AbortSplit mc mn mab) (hn : mn ≤ guar gD) (ha : mab ≤ guar gD)
+    (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R)
+    (h : CoupledRef (cplObs vc va R) mc ma) :
+    Implements vc ic mc va ia ma :=
+  Implements.of_coupledRef_lift vc va R
+    (coupledLift_of_split vc va R Set.univ hR hinit hsplit hn ha (sim_univ_of_keeps vc va R hgD)) h
+
+/-- **The same, for a concrete program guaranteeing its steps.** Instead of a split, every step
+the concrete program takes before it aborts is in `gD` (`Guarantees`), which `∥` keeps
+(`Guarantees.par`); immediate aborts are complemented (`ImmediateAborts`). -/
+theorem Implements.of_coupledRef_guar [Nonempty γ] [Nonempty α] [ImmediateAborts (K γ)]
+    [∀ σ, InfiniteSync (K σ) σ]
+    (R : Set (γ × α)) {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α} {gD : Set (γ × γ)}
+    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
+    (hg : Guarantees gD mc)
+    (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R)
+    (h : CoupledRef (cplObs vc va R) mc ma) :
+    Implements vc ic mc va ia ma :=
+  Implements.of_coupledRef_lift vc va R
+    (coupledLift_of_guar vc va R Set.univ hR hinit hg (sim_univ_of_keeps vc va R hgD)) h
 
 /-- **Coupled refinement by a simulation gives data refinement of the blocks.** As
 `Implements.of_coupledRef`, for a coupling that may relate a concrete state to many abstract

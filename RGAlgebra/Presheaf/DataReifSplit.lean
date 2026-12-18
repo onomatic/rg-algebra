@@ -37,11 +37,11 @@ block lifts to coupled runs beside itself (`CoupledLift`), which is what the bri
 
 * `le_push_of_split` : a split command lifts, with its aborts, along a map of states onto.
 * `le_push_test_seq_pull_of_isCompl`, `le_push_of_guar` : a command guaranteeing its steps lifts.
-* `CoupledLift`, `Implements.of_lift`, `coupledLift_of_split`, `coupledLift_of_guar`.
+* `CoupledLiftG`, `of_liftG`, `coupledLiftG_of_split`, `coupledLiftG_of_guar` : lifting to
+  coupled runs, for any environments; `CoupledLift`, `Implements.of_lift`, `coupledLift_of_split`,
+  `coupledLift_of_guar` are their cases for blocks.
 * `Implements.of_split` : data refinement of a split block, by a forward simulation.
 * `CoupledRef.anti`, `CoupledRef.assert_le`.
-* `Implements.of_coupledRef`, `Implements.of_coupledRef_guar` : coupled refinement of the bodies
-  gives data refinement of the blocks.
 -/
 
 namespace RGAlgebra
@@ -160,16 +160,138 @@ theorem coupledRunS_empty (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × �
   rw [coupledRunS, show relPre (cOf vc) (∅ : Set (γ × γ)) = ∅ from
     Set.eq_empty_of_forall_notMem fun _ h => h, Set.inter_empty, iter_sup_abort_empty]
 
+/-- The concrete block, under its environment `Ec`, lifts to coupled runs along the simulation
+`G2`, with environment steps `Ecpl`, beside the concrete block itself: what the bridges to data
+refinement need of the concrete program. -/
+def CoupledLiftG (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α))) (Ec : Set (γ × γ))
+    (Ecpl : Set ((U × γ × α) × (U × γ × α))) (ic : Set γ) (ia : Set α) (mc : K γ) : Prop :=
+  τ ic ⨾ (mc ⋒ envOf K Ec) ≤ push (cOf (α := α) vc)
+    (τ (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ⨾
+      (iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) G2) Ecpl) ⋒
+        pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ envOf K Ec))))
+
+/-- **Data refinement from coupled runs.** If the concrete block lifts to coupled runs beside
+it, and those runs are runs of the abstract block, the concrete block implements the abstract
+one. -/
+theorem of_liftG [Nonempty γ] [Nonempty α] (R : Set (γ × α))
+    (G2 : Set ((γ × α) × (γ × α))) {Ec : Set (γ × γ)} {Ea : Set (α × α)}
+    {Ecpl : Set ((U × γ × α) × (U × γ × α))} {ic : Set γ}
+    {ia : Set α} {mc : K γ} {ma : K α} (hL : CoupledLiftG vc va R G2 Ec Ecpl ic ia mc)
+    (hint : τ (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ⨾
+        (iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) G2) Ecpl) ⋒
+          pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ envOf K Ec))) ≤
+      pull (aOf va) (τ ia ⨾ (ma ⋒ envOf K Ea))) :
+    push vc.get (τ ic ⨾ (mc ⋒ envOf K Ec)) ≤ push va.get (τ ia ⨾ (ma ⋒ envOf K Ea)) :=
+  calc push vc.get (τ ic ⨾ (mc ⋒ envOf K Ec)) = push vc.get (τ ic ⨾ (mc ⋒ envOf K Ec)) := rfl
+    _ ≤ push vc.get (push (cOf (α := α) vc) _) := push_mono _ hL
+    _ = push Prod.fst _ := by rw [← push_comp, get_comp_cOf vc]
+    _ = push va.get (push (aOf va) _) := by rw [← push_comp, get_comp_aOf va]
+    _ ≤ push va.get (τ ia ⨾ (ma ⋒ envOf K Ea)) := push_mono _ ((gc _ _ _).mpr hint)
+
+/-- The steps of `gD`, from coupled states, lift to coupled runs along the simulation. -/
+theorem shapeG_le_push_coupled [Nonempty γ] [Nonempty α] (R : Set (γ × α))
+    (G2 : Set ((γ × α) × (γ × α))) {Ec : Set (γ × γ)}
+    {Ecpl : Set ((U × γ × α) × (U × γ × α))} {ic : Set γ} {ia : Set α} {gD : Set (γ × γ)}
+    (hlift : ∀ p ∈ cpl vc va R, ∀ y, (cOf vc p, y) ∈ Ec →
+      ∃ p' ∈ cpl vc va R, cOf vc p' = y ∧ (p, p') ∈ Ecpl)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
+    (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2) :
+    (τ ic ⨾ iter (atom gD Ec) : K γ) ≤ push (cOf (α := α) vc)
+      (τ (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ⨾
+        iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) G2) Ecpl)) := by
+  have h := le_push_coupledRunG (K := K) vc va R G2 (ic := ic) (ia := ia) hlift hinit
+    (Set.empty_subset _) hsim
+  rwa [iter_sup_abort_empty, coupledRunG, show relPre (cOf vc) (∅ : Set (γ × γ)) = ∅ from
+    Set.eq_empty_of_forall_notMem fun _ h => h, Set.inter_empty, iter_sup_abort_empty] at h
+
+/-- **A block guaranteeing its steps lifts to coupled runs.** Every step the concrete program
+takes before it aborts is in `gD` (`Guarantees`); its aborts are carried along beside the
+coupled runs, those at once by `ImmediateAborts`. -/
+theorem coupledLiftG_of_guar [Nonempty γ] [Nonempty α] [ImmediateAborts (K γ)]
+    [∀ σ, InfiniteSync (K σ) σ] (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α)))
+    {Ec : Set (γ × γ)} {Ecpl : Set ((U × γ × α) × (U × γ × α))} {ic : Set γ} {ia : Set α}
+    {mc : K γ} {gD : Set (γ × γ)}
+    (hlift : ∀ p ∈ cpl vc va R, ∀ y, (cOf vc p, y) ∈ Ec →
+      ∃ p' ∈ cpl vc va R, cOf vc p' = y ∧ (p, p') ∈ Ecpl)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
+    (hg : Guarantees gD mc)
+    (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2) :
+    CoupledLiftG vc va R G2 Ec Ecpl ic ia mc := by
+  have hK := shapeG_le_push_coupled (K := K) vc va R G2 hlift hinit hsim
+  -- Every concrete start lifts to a coupled one.
+  have hP : ic ⊆ cOf (α := α) vc '' (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) := by
+    intro c hc
+    obtain ⟨a, ha, hca, hg⟩ := hinit c hc
+    have hcc : cOf (α := α) vc (vc.get c, c, a) = c := vc.set_get c
+    have haa : aOf (γ := γ) va (vc.get c, c, a) = a := by
+      change va.set a (vc.get c) = a
+      rw [hg, va.set_get]
+    refine ⟨(vc.get c, c, a), ⟨⟨?_, ?_⟩, ?_⟩, hcc⟩
+    · change (cOf vc (vc.get c, c, a), aOf va (vc.get c, c, a)) ∈ R
+      rw [hcc, haa]
+      exact hca
+    · change cOf vc (vc.get c, c, a) ∈ ic
+      rw [hcc]
+      exact hc
+    · change aOf va (vc.get c, c, a) ∈ ia
+      rw [haa]
+      exact ha
+  have hI : (iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) G2)
+      Ecpl) : K (U × γ × α)) ≤ chaos := by
+    rw [chaos_eq_iter]
+    exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
+  -- The block, beside its environment, takes steps of `gD` before it aborts.
+  have hX : τ ic ⨾ (mc ⋒ envOf K Ec) ≤
+      (τ ic ⨾ iter (atom gD Ec)) ⋒ (τ ic ⨾ (mc ⋒ envOf K Ec)) := by
+    rw [← Tests.test_seq_conj]
+    refine seq_mono_right _ ?_
+    have he : (guar gD : K γ) ⋒ envOf K Ec = iter (atom gD Ec) := by
+      rw [guar_eq_iter, envOf, iter_atom_conj_iter, atom_conj_atom, Set.inter_univ,
+        Set.univ_inter]
+    calc mc ⋒ envOf K Ec ≤ (guar gD ⋒ mc) ⋒ envOf K Ec := conj_mono hg le_rfl
+      _ = (guar gD ⋒ envOf K Ec) ⋒ (mc ⋒ envOf K Ec) := by
+          rw [← conj_idem (envOf K Ec)]
+          ac_rfl
+      _ = _ := by rw [he]
+  exact le_push_of_guar _ (cOf_surjective (α := α) vc) hP hI hX hK
+
+/-- A concrete program split into what it does without aborting and the runs after which it
+aborts, each taking program steps of `gD`, lifts to coupled runs. -/
+theorem coupledLiftG_of_split [Nonempty γ] [Nonempty α] [∀ σ, Subsystems.{v} (K σ) σ]
+    [∀ σ, InfiniteSync (K σ) σ] (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α)))
+    {Ec : Set (γ × γ)} {Ecpl : Set ((U × γ × α) × (U × γ × α))} {ic : Set γ} {ia : Set α}
+    {mc mn mab : K γ} {gD : Set (γ × γ)}
+    (hlift : ∀ p ∈ cpl vc va R, ∀ y, (cOf vc p, y) ∈ Ec →
+      ∃ p' ∈ cpl vc va R, cOf vc p' = y ∧ (p, p') ∈ Ecpl)
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
+    (hsplit : AbortSplit mc mn mab) (hn : mn ≤ guar gD) (ha : mab ≤ guar gD)
+    (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2) :
+    CoupledLiftG vc va R G2 Ec Ecpl ic ia mc := by
+  have hK := shapeG_le_push_coupled (K := K) vc va R G2 hlift hinit hsim
+  have hshape : ∀ m : K γ, m ≤ guar gD →
+      τ ic ⨾ (m ⋒ envOf K Ec) ≤ τ ic ⨾ iter (atom gD Ec) := fun m hm => by
+    refine seq_mono_right _ ((conj_mono hm le_rfl).trans (le_of_eq ?_))
+    rw [guar_eq_iter, envOf, iter_atom_conj_iter, atom_conj_atom, Set.inter_univ,
+      Set.univ_inter]
+  have hchaos : (τ ic ⨾ iter (atom gD Ec) : K γ) ≤ chaos := by
+    refine (test_seq_le _ _).trans ?_
+    rw [chaos_eq_iter]
+    exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
+  have hs := (hsplit.conj_iter_atom Set.univ Ec).test_seq ic
+  exact le_push_of_split _ (cOf_surjective (α := α) vc) hs ((hshape mn hn).trans hchaos)
+    ((hshape mab ha).trans hchaos) ((hshape mn hn).trans hK) ((hshape mab ha).trans hK)
+
+
 /-- The concrete block lifts to coupled runs along the simulation `G2`, from coupled states,
 beside the concrete block itself: what the bridges to data refinement need of the concrete
 program. It holds of a block split where it aborts (`coupledLift_of_blockSplit`), and of one
 guaranteeing its steps (`coupledLift_of_guar`). -/
 def CoupledLift (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α))) (ic : Set γ) (ia : Set α)
     (mc : K γ) : Prop :=
-  τ ic ⨾ (mc ⋒ hideEnv K vc) ≤ push (cOf (α := α) vc)
-    (τ (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ⨾
-      (iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) G2)
-        (relOn (cpl vc va R) ∩ hidFix)) ⋒ pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ hideEnv K vc))))
+  CoupledLiftG vc va R G2 (obsOnly vc) (relOn (cpl vc va R) ∩ hidFix) ic ia mc
 
 /-- **Data refinement from coupled runs.** If the concrete block lifts to coupled runs beside it
 (`CoupledLift`), and those runs are runs of the abstract block (`hint`), the concrete block
@@ -181,11 +303,7 @@ theorem Implements.of_lift [Nonempty γ] [Nonempty α] (R : Set (γ × α)) (G2 
           (relOn (cpl vc va R) ∩ hidFix)) ⋒ pull (cOf (α := α) vc) (τ ic ⨾ (mc ⋒ hideEnv K vc))) ≤
       pull (aOf va) (τ ia ⨾ (ma ⋒ hideEnv K va))) :
     Implements vc ic mc va ia ma :=
-  calc block vc ic mc = push vc.get (τ ic ⨾ (mc ⋒ hideEnv K vc)) := rfl
-    _ ≤ push vc.get (push (cOf (α := α) vc) _) := push_mono _ hL
-    _ = push Prod.fst _ := by rw [← push_comp, get_comp_cOf vc]
-    _ = push va.get (push (aOf va) _) := by rw [← push_comp, get_comp_aOf va]
-    _ ≤ block va ia ma := push_mono _ ((gc _ _ _).mpr hint)
+  of_liftG vc va R G2 hL hint
 
 /-- The steps of `gD`, from coupled states, lift to coupled runs along the simulation. -/
 theorem shape_le_push_coupled [Nonempty γ] [Nonempty α] (R : Set (γ × α))
@@ -197,10 +315,8 @@ theorem shape_le_push_coupled [Nonempty γ] [Nonempty α] (R : Set (γ × α))
     (τ ic ⨾ iter (atom gD (obsOnly vc)) : K γ) ≤ push (cOf (α := α) vc)
       (τ (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ⨾
         iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) G2)
-          (relOn (cpl vc va R) ∩ hidFix))) := by
-  have h := le_push_coupledRunS (K := K) vc va R G2 (ic := ic) (ia := ia) hR hinit
-    (Set.empty_subset _) hsim
-  rwa [iter_sup_abort_empty, coupledRunS_empty] at h
+          (relOn (cpl vc va R) ∩ hidFix))) :=
+  shapeG_le_push_coupled vc va R G2 (lift_obsOnly vc va R hR) hinit hsim
 
 /-- A block split into what it does without aborting and the runs after which it aborts, each
 taking steps of `gD`, lifts to coupled runs. -/
@@ -234,44 +350,8 @@ theorem coupledLift_of_guar [Nonempty γ] [Nonempty α] [ImmediateAborts (K γ)]
     (hg : Guarantees gD mc)
     (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
       ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2) :
-    CoupledLift vc va R G2 ic ia mc := by
-  have hK := shape_le_push_coupled (K := K) vc va R G2 hR hinit hsim
-  -- Every concrete start lifts to a coupled one.
-  have hP : ic ⊆ cOf (α := α) vc '' (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) := by
-    intro c hc
-    obtain ⟨a, ha, hca, hg⟩ := hinit c hc
-    have hcc : cOf (α := α) vc (vc.get c, c, a) = c := vc.set_get c
-    have haa : aOf (γ := γ) va (vc.get c, c, a) = a := by
-      change va.set a (vc.get c) = a
-      rw [hg, va.set_get]
-    refine ⟨(vc.get c, c, a), ⟨⟨?_, ?_⟩, ?_⟩, hcc⟩
-    · change (cOf vc (vc.get c, c, a), aOf va (vc.get c, c, a)) ∈ R
-      rw [hcc, haa]
-      exact hca
-    · change cOf vc (vc.get c, c, a) ∈ ic
-      rw [hcc]
-      exact hc
-    · change aOf va (vc.get c, c, a) ∈ ia
-      rw [haa]
-      exact ha
-  have hI : (iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) G2)
-      (relOn (cpl vc va R) ∩ hidFix)) : K (U × γ × α)) ≤ chaos := by
-    rw [chaos_eq_iter]
-    exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
-  -- The block, beside its environment, takes steps of `gD` before it aborts.
-  have hX : τ ic ⨾ (mc ⋒ hideEnv K vc) ≤
-      (τ ic ⨾ iter (atom gD (obsOnly vc))) ⋒ (τ ic ⨾ (mc ⋒ hideEnv K vc)) := by
-    rw [← Tests.test_seq_conj]
-    refine seq_mono_right _ ?_
-    have he : (guar gD : K γ) ⋒ hideEnv K vc = iter (atom gD (obsOnly vc)) := by
-      rw [guar_eq_iter, hideEnv, iter_atom_conj_iter, atom_conj_atom, Set.inter_univ,
-        Set.univ_inter]
-    calc mc ⋒ hideEnv K vc ≤ (guar gD ⋒ mc) ⋒ hideEnv K vc := conj_mono hg le_rfl
-      _ = (guar gD ⋒ hideEnv K vc) ⋒ (mc ⋒ hideEnv K vc) := by
-          rw [← conj_idem (hideEnv K vc)]
-          ac_rfl
-      _ = _ := by rw [he]
-  exact le_push_of_guar _ (cOf_surjective (α := α) vc) hP hI hX hK
+    CoupledLift vc va R G2 ic ia mc :=
+  coupledLiftG_of_guar vc va R G2 (lift_obsOnly vc va R hR) hinit hg hsim
 
 /-- A concrete program split into what it does without aborting and the runs after which it
 aborts, each taking program steps of `gD`, lifts to coupled runs. -/
@@ -283,14 +363,8 @@ theorem coupledLift_of_split [Nonempty γ] [Nonempty α] [∀ σ, Subsystems.{v}
     (hsplit : AbortSplit mc mn mab) (hn : mn ≤ guar gD) (ha : mab ≤ guar gD)
     (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
       ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2) :
-    CoupledLift vc va R G2 ic ia mc := by
-  have hshape : ∀ m : K γ, m ≤ guar gD →
-      τ ic ⨾ (m ⋒ hideEnv K vc) ≤ τ ic ⨾ iter (atom gD (obsOnly vc)) := fun m hm => by
-    refine seq_mono_right _ ((conj_mono hm le_rfl).trans (le_of_eq ?_))
-    rw [guar_eq_iter, hideEnv, iter_atom_conj_iter, atom_conj_atom, Set.inter_univ,
-      Set.univ_inter]
-  exact coupledLift_of_blockSplit vc va R G2 hR hinit
-    ((hsplit.conj_iter_atom Set.univ (obsOnly vc)).test_seq ic) (hshape mn hn) (hshape mab ha) hsim
+    CoupledLift vc va R G2 ic ia mc :=
+  coupledLiftG_of_split vc va R G2 (lift_obsOnly vc va R hR) hinit hsplit hn ha hsim
 
 /-- **Data refinement of a block that aborts where it says.** As `Implements.of_sim`, for a
 concrete block split into what it does without aborting and the runs after which it aborts
@@ -349,138 +423,5 @@ theorem CoupledRef.assert_le {p : Set γ} {q : Set α} (h : ∀ x ∈ R, x.2 ∈
 
 end CoupledRef
 
-section Bridge
-
-variable {γ α U : Type} (vc : LawfulLens γ U) (va : LawfulLens α U)
-
-/-- Coupled refinement of the bodies gives data refinement of the blocks, for a concrete block
-that lifts to coupled runs (`CoupledLift`). -/
-theorem Implements.of_coupledRef_lift [Nonempty γ] [Nonempty α]
-    (R : Set (γ × α)) {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α}
-    (hL : CoupledLift vc va R Set.univ ic ia mc)
-    (h : CoupledRef (cplObs vc va R) mc ma) :
-    Implements vc ic mc va ia ma := by
-  set Ro := cplObs vc va R
-  refine Implements.of_lift vc va R Set.univ hL ?_
-  -- The coupled runs, seen as pairs, are runs between states of `Ro`, and the concrete block
-  -- beside them is the concrete program's; so coupled refinement gives the abstract block.
-  set X : K γ := τ ic ⨾ (mc ⋒ hideEnv K vc)
-  set S0 : Set (γ × α) := {x | x ∈ Ro ∧ x.1 ∈ ic ∧ x.2 ∈ ia}
-  set J : K (γ × α) := iter (atom (relOn Ro) (relOn Ro ∩ relPre Prod.snd (obsOnly va)))
-  have hRo : ∀ p ∈ cpl vc va R, pairOf vc va p ∈ Ro := fun p hp => by
-    refine ⟨hp, ?_⟩
-    change vc.get (vc.set p.2.1 p.1) = va.get (va.set p.2.2 p.1)
-    rw [vc.get_set, va.get_set]
-  have hsnd : Function.Surjective (Prod.snd : γ × α → α) :=
-    fun a => ⟨(Classical.arbitrary γ, a), rfl⟩
-  have hc : cOf (α := α) vc = Prod.fst ∘ pairOf vc va := rfl
-  have ha' : aOf (γ := γ) va = Prod.snd ∘ pairOf vc va := rfl
-  rw [ha', pull_comp, ← gc, hc, pull_comp]
-  -- Pushed to pairs: from a state of `S0`, runs of `J` beside the concrete block.
-  have hpush1 : push (pairOf vc va) (τ (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) :
-      K (U × γ × α)) ≤ τ S0 := by
-    refine (gc _ _ _).mpr ?_
-    rw [pull_test]
-    exact test_mono fun p hp => ⟨hRo p hp.1.1, hp.1.2, hp.2⟩
-  have hpushI : push (pairOf vc va) (iter (atom (relOn (cpl vc va R) ∩
-      relPre (pairOf vc va) Set.univ) (relOn (cpl vc va R) ∩ hidFix)) : K (U × γ × α)) ≤ J := by
-    refine push_iter_le _ (push_atom_le _ ?_ ?_)
-    · rintro x ⟨⟨hp, hp'⟩, -⟩
-      exact ⟨hRo _ hp, hRo _ hp'⟩
-    · rintro ⟨⟨u, c, a⟩, ⟨u', c', a'⟩⟩ ⟨⟨hp, hp'⟩, he⟩
-      refine ⟨⟨hRo _ hp, hRo _ hp'⟩, ?_⟩
-      change (c, a) = (c', a') at he
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-      change va.set (va.set a u) (va.get (va.set a u')) = va.set a u'
-      rw [va.get_set, va.set_set]
-  have hrange : pull (pairOf vc va) (pull Prod.fst X) =
-      pull (pairOf vc va) (τ (Set.range (pairOf vc va)) ⨾ pull Prod.fst X) := by
-    rw [(pull (pairOf vc va)).map_seq (τ (Set.range (pairOf vc va))), pull_test,
-      Set.preimage_range, show (τ Set.univ : K (U × γ × α)) = nil from test_top, nil_seq]
-  -- The concrete block beside coupled runs is the concrete program's.
-  have hHc : (hideEnv K vc : K γ) ≤ chaos := by
-    rw [hideEnv, chaos_eq_iter]
-    exact iter_mono (atom_mono le_rfl (Set.subset_univ _))
-  have hPm : pull (Prod.fst : γ × α → γ) X ≤ pull Prod.fst mc :=
-    (pull _).map_mono ((test_seq_le _ _).trans ((conj_mono le_rfl hHc).trans (conj_chaos _).le))
-  have hcr : τ Ro ⨾ (iter (atom (relOn Ro) (relOn Ro)) ⋒ pull Prod.fst mc) ≤
-      pull Prod.snd ma :=
-    calc τ Ro ⨾ (iter (atom (relOn Ro) (relOn Ro)) ⋒ pull Prod.fst mc)
-        = τ Ro ⨾ (pull Prod.fst mc ⋒ iter (atom (relOn Ro) (relOn Ro))) := by rw [conj_comm]
-      _ = (τ Ro ⨾ pull Prod.fst mc) ⋒ within Ro := Tests.test_seq_conj _ _ _
-      _ ≤ pull Prod.snd ma := h
-  have hJ : τ S0 ⨾ J ≤ pull Prod.snd (hideEnv K va) := by
-    refine (test_seq_le _ _).trans ?_
-    rw [hideEnv, pull_iter, pull_atom, relPre_univ]
-    exact iter_mono (atom_mono (Set.subset_univ _) Set.inter_subset_right)
-  have hM : τ S0 ⨾ (J ⋒ pull Prod.fst X) ≤ pull Prod.snd ma :=
-    (seq_mono (test_mono fun x hx => hx.1)
-      (conj_mono (iter_mono (atom_mono le_rfl Set.inter_subset_left)) hPm)).trans hcr
-  calc push (pairOf vc va) (τ (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ⨾
-        (iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) Set.univ)
-          (relOn (cpl vc va R) ∩ hidFix)) ⋒ pull (pairOf vc va) (pull Prod.fst X)))
-      ≤ τ S0 ⨾ (J ⋒ pull Prod.fst X) := by
-        refine (push_seq_le _ _ _).trans (seq_mono hpush1 ?_)
-        rw [hrange, push_conj_pull_test]
-        exact conj_mono hpushI (test_seq_le _ _)
-    _ = τ (Prod.snd ⁻¹' ia) ⨾ ((τ S0 ⨾ J) ⋒ (τ S0 ⨾ (J ⋒ pull Prod.fst X))) := by
-        rw [← Tests.test_seq_conj, ← conj_assoc, conj_idem, ← SeqAlgebra.seq_assoc, test_seq,
-          inf_eq_right.mpr fun x hx => hx.2.2]
-    _ ≤ τ (Prod.snd ⁻¹' ia) ⨾ (pull Prod.snd (hideEnv K va) ⋒ pull Prod.snd ma) :=
-        seq_mono_right _ (conj_mono hJ hM)
-    _ = pull Prod.snd (τ ia ⨾ (ma ⋒ hideEnv K va)) := by
-        rw [(pull _).map_seq, pull_test, pull_conj _ hsnd, conj_comm]
-
-omit [Presheaf K] in
-/-- A step of `gD` from a coupled state is matched by the step of pairs keeping the coupling. -/
-theorem sim_univ_of_keeps (R : Set (γ × α)) {gD : Set (γ × γ)}
-    (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R) :
-    ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ gD →
-      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ (Set.univ : Set _) :=
-  fun c a c' hca hg hc =>
-    let ⟨a', ha', hg'⟩ := hgD c c' hc ⟨a, hca, hg⟩
-    ⟨a', ha', hg', Set.mem_univ _⟩
-
-/-- **Coupled refinement of the bodies gives data refinement of the blocks.** Suppose:
-
-* `hR`, `hinit` : changing the observable part keeps the coupling, and each concrete start is
-  coupled to an abstract one;
-* `hsplit`, `hn`, `ha` : the concrete program splits into what it does without aborting and the
-  runs after which it aborts, both taking program steps of `gD` (assertions split by
-  `AbortSplit.assert`);
-* `hgD` : those steps keep a concrete state coupled;
-* `h` : coupled refinement of the programs, between states with the same observable part.
-
-Then the concrete data structure implements the abstract one. The abstract program need abort
-only where the concrete one does, so assertions are refined by assertions. -/
-theorem Implements.of_coupledRef [Nonempty γ] [Nonempty α] [∀ σ, Subsystems.{v} (K σ) σ]
-    [∀ σ, InfiniteSync (K σ) σ]
-    (R : Set (γ × α)) {ic : Set γ} {ia : Set α} {mc mn mab : K γ} {ma : K α}
-    {gD : Set (γ × γ)}
-    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
-    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
-    (hsplit : AbortSplit mc mn mab) (hn : mn ≤ guar gD) (ha : mab ≤ guar gD)
-    (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R)
-    (h : CoupledRef (cplObs vc va R) mc ma) :
-    Implements vc ic mc va ia ma :=
-  Implements.of_coupledRef_lift vc va R
-    (coupledLift_of_split vc va R Set.univ hR hinit hsplit hn ha (sim_univ_of_keeps vc va R hgD)) h
-
-/-- **The same, for a concrete program guaranteeing its steps.** Instead of a split, every step
-the concrete program takes before it aborts is in `gD` (`Guarantees`), which `∥` keeps
-(`Guarantees.par`); immediate aborts are complemented (`ImmediateAborts`). -/
-theorem Implements.of_coupledRef_guar [Nonempty γ] [Nonempty α] [ImmediateAborts (K γ)]
-    [∀ σ, InfiniteSync (K σ) σ]
-    (R : Set (γ × α)) {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α} {gD : Set (γ × γ)}
-    (hR : ∀ c a u, (c, a) ∈ R → vc.get c = va.get a → (vc.set c u, va.set a u) ∈ R)
-    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
-    (hg : Guarantees gD mc)
-    (hgD : ∀ c c', (c, c') ∈ gD → c ∈ domC vc va R → c' ∈ domC vc va R)
-    (h : CoupledRef (cplObs vc va R) mc ma) :
-    Implements vc ic mc va ia ma :=
-  Implements.of_coupledRef_lift vc va R
-    (coupledLift_of_guar vc va R Set.univ hR hinit hg (sim_univ_of_keeps vc va R hgD)) h
-
-end Bridge
 
 end RGAlgebra
