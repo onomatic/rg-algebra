@@ -21,4 +21,5 @@ import RGAlgebraTest.DataReifCompose
 import RGAlgebraTest.DataReifAssert
 import RGAlgebraTest.CoupledRefFrame
 import RGAlgebraTest.CoupledVCGen
+import RGAlgebraTest.DataReifEnvSim
 import RGAlgebraTest.Axioms

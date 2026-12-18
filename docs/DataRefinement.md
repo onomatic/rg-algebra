@@ -376,6 +376,29 @@ function (`ImplementsE.of_pull`) and a coupling (`ImplementsE.of_coupling`), who
 coupling. `blockCE` and `ImplementsCE` do the same for programs returning values. A coupled
 refinement discharges an assertion the coupling guarantees (`CoupledRef.assert`).
 
+The simulation bridges carry over (`RGAlgebra/Presheaf/DataReifEnvSim.lean`). In each of them,
+`hE` takes the place of "changing the observable part keeps the coupling". The coupled runs'
+environment steps are then the coupled steps whose concrete part is in `Ec` and whose abstract
+part is in `Ea` (`envCpl`), rather than the steps fixing the hidden parts. Seen as pairs, these
+are `envPairE Ec Ea`, the environment of coupled refinement in the bridges. The bridges are:
+
+- `ImplementsE.of_sim`;
+- the lifts `coupledLiftE_of_guar` and `coupledLiftE_of_split`;
+- coupled refinement of the programs, `ImplementsE.of_coupledRefS(_guar)` and
+  `ImplementsE.of_coupledRef(_guar)`;
+- the rely-guarantee rule, `ImplementsE.of_rgt_sim`, `ImplementsE.of_rgt` and
+  `ImplementsCE.of_rgt`. There, `hr` asks of each coupled step of both environments that if the
+  abstract rely allows it, so does the concrete one, and the abstract reachability in `hq` is by
+  `Ea` and the abstract guarantee.
+
+With the blocks' environments, `hE` follows from `hR` (`envMatch_of_obsOnly`). `dr_vcgen sim`
+takes `ImplementsE` goals too, and leaves `hE` beside the start and the simulation. Tests are in
+`RGAlgebraTest/DataReifEnvSim.lean`: threads with capacity checks beside a hidden device, and
+waiting for the device as a rely-guarantee specification with an observable cell. The
+`Implements` versions are kept as they are, not restated as special cases: their coupled
+environment fixes the hidden parts exactly, which is finer than `envPairE` at the blocks'
+environments.
+
 Assertions leave a block by the rely of its environment, following the NES experiment's
 discharge of its palette domains. Inside the block the environment keeps to `E`, so relying on
 any `r ⊇ E` constrains nothing there (`rely_conj_envOf`), and a refinement that holds once
@@ -570,8 +593,6 @@ are a `dr_vcgen sim` call each, plus the start and the simulation.
 **Limitations and what remains.**
 
 - Negative tests need the `Obs` model (a wrong implementation must fail there).
-- Still to do: connecting `CoupledRef` to `ImplementsE` (done for `Implements`),
-  `Implements.of_rgt` with explicit environments,
-  `dr_vcgen rel` for blocks with an observable part beyond the transport rule's conditions,
+- Still to do: `dr_vcgen rel` for blocks with an observable part beyond the transport rule's conditions,
   history ghosts beyond the start (`of_rgt_inv` covers invariants over the initial state),
   and backward simulation.

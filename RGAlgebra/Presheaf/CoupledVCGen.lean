@@ -1,4 +1,5 @@
 import RGAlgebra.Presheaf.CoupledRefSim
+import RGAlgebra.Presheaf.DataReifEnvSim
 import RGAlgebra.Presheaf.DataReifVCGen
 
 /-!
@@ -32,7 +33,9 @@ steps in `g`, tagged `guar`.
 the simulation `G2`, the concrete program's steps in `gD` (`Implements.of_coupledRefS_guar`, or
 `Implements.of_coupledRefS` without `ImmediateAborts`), and runs the two tactics above. Left are
 the coupling's conditions, the start (`hinit`), and the simulation (`hsim`), which picks the
-abstract state.
+abstract state. Under explicit environments (`ImplementsE`) it goes through
+`ImplementsE.of_coupledRefS_guar` or `ImplementsE.of_coupledRefS`, and leaves also the match of
+the environments (`hE`).
 
 ## Main results
 
@@ -310,7 +313,8 @@ partial def guarGoal (g : MVarId) : MetaM (List MVarId) := g.withContext do
 /-- State a condition over states: unfold membership of the library's relations. -/
 def simpSide : TacticM Unit := do
   evalTactic (← `(tactic| try simp only [Set.subset_def, Set.mem_inter_iff, Set.mem_union,
-    RGAlgebra.mem_relPre, RGAlgebra.mem_relOn, RGAlgebra.mem_cplObs, RGAlgebra.relPre_univ,
+    RGAlgebra.mem_relPre, RGAlgebra.mem_relOn, RGAlgebra.mem_cplObs, RGAlgebra.mem_envPairE,
+    RGAlgebra.relPre_univ,
     Set.subset_univ, Set.mem_univ, Set.mem_ofPred_eq, and_true, true_and, implies_true, Prod.forall,
     forall_const] at ⊢))
 
@@ -365,11 +369,12 @@ syntax (name := guarVcgen) "guar_vcgen" (" with " tacticSeq)? : tactic
   let tac? := if stx[1].getNumArgs == 2 then some ⟨stx[1][1]⟩ else none
   runCore guarGoal "guar_vcgen" tac?
 
-/-- Reduce `Implements vc ic mc va ia ma` to coupled refinement of `mc` by `ma` along the
-simulation `G2` under the coupling `R`, the concrete program's steps in `gD`. The coupled
-refinement is handed to `coupled_vcgen`, and that the program's steps before it aborts are in
-`gD` to `guar_vcgen`. Left are the coupling's conditions, the start `hinit`, and the simulation
-`hsim`; `with tac` is tried on each. -/
+/-- Reduce `Implements vc ic mc va ia ma`, or `ImplementsE` under explicit environments, to
+coupled refinement of `mc` by `ma` along the simulation `G2` under the coupling `R`, the concrete
+program's steps in `gD`. The coupled refinement is handed to `coupled_vcgen`, and that the
+program's steps before it aborts are in `gD` to `guar_vcgen`. Left are the coupling's conditions,
+the start `hinit`, the simulation `hsim`, and under explicit environments their match `hE`;
+`with tac` is tried on each. -/
 syntax (name := drVcgenSim) "dr_vcgen " &"sim " term:max " using " term:max ", " term:max
   (" with " tacticSeq)? : tactic
 
@@ -380,13 +385,25 @@ syntax (name := drVcgenSim) "dr_vcgen " &"sim " term:max " using " term:max ", "
   let tac? := if stx[7].getNumArgs == 2 then some ⟨stx[7][1]⟩ else none
   let rest := (← getGoals).drop 1
   setGoals [← getMainGoal]
-  evalTactic (← `(tactic| first
-    | refine RGAlgebra.Implements.of_coupledRefS_guar _ _ $R $G2 (gD := $gD) ?hR ?hinit ?hg
-        ?hsim ?h
-    | refine RGAlgebra.Implements.of_coupledRefS _ _ $R $G2 (gD := $gD) (mn := ?mn) (mab := ?mab)
-        ?hR ?hinit ?hsplit ?hn ?ha ?hsim ?h
-    | fail "dr_vcgen sim: the goal is not `Implements`, or the instances of \
-        `Implements.of_coupledRefS` are missing"))
+  -- By the head of the goal: unifying a block with a block under explicit environments would
+  -- unfold the blocks' environments.
+  let t := (← instantiateMVars (← (← getMainGoal).getType)).consumeMData
+  if t.isAppOf ``ImplementsE then
+    evalTactic (← `(tactic| first
+      | refine RGAlgebra.ImplementsE.of_coupledRefS_guar _ _ $R $G2 (gD := $gD) ?hE ?hinit ?hg
+          ?hsim ?h
+      | refine RGAlgebra.ImplementsE.of_coupledRefS _ _ $R $G2 (gD := $gD) (mn := ?mn)
+          (mab := ?mab) ?hE ?hinit ?hsplit ?hn ?ha ?hsim ?h
+      | fail "dr_vcgen sim: the instances of `ImplementsE.of_coupledRefS` are missing"))
+  else if t.isAppOf ``Implements then
+    evalTactic (← `(tactic| first
+      | refine RGAlgebra.Implements.of_coupledRefS_guar _ _ $R $G2 (gD := $gD) ?hR ?hinit ?hg
+          ?hsim ?h
+      | refine RGAlgebra.Implements.of_coupledRefS _ _ $R $G2 (gD := $gD) (mn := ?mn)
+          (mab := ?mab) ?hR ?hinit ?hsplit ?hn ?ha ?hsim ?h
+      | fail "dr_vcgen sim: the instances of `Implements.of_coupledRefS` are missing"))
+  else
+    throwError "dr_vcgen sim: the goal is not `Implements` or `ImplementsE`:{indentExpr t}"
   let goals ← getGoals
   let byTag ← goals.mapM fun g => return ((← g.getTag).eraseMacroScopes, g)
   let find (n : Name) := byTag.find? (·.1 == n) |>.map (·.2)
@@ -405,9 +422,11 @@ syntax (name := drVcgenSim) "dr_vcgen " &"sim " term:max " using " term:max ", "
     setGoals [hR]
     evalTactic (← `(tactic| try (intros; assumption)))
     out := out ++ (← getGoals)
-  for n in [`hinit, `hsim] do
-    if let some h := find n then out := out.push h
   if let some h := find `h then out := out ++ (← coupledGoal h)
+  -- The rest, the start, the simulation and the environments' match among them, as they are.
+  let handled := [`mn, `mab, `hsplit, `hn, `ha, `hg, `hR, `h]
+  for (n, g) in byTag do
+    unless handled.contains n do out := out.push g
   let mut simped := #[]
   for g in out do
     if ← g.isAssigned then continue

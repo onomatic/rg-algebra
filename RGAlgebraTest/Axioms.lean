@@ -21,6 +21,7 @@ import RGAlgebraTest.DataReifCompose
 import RGAlgebraTest.DataReifAssert
 import RGAlgebraTest.CoupledRefFrame
 import RGAlgebraTest.CoupledVCGen
+import RGAlgebraTest.DataReifEnvSim
 
 /-!
 # What the library rests on
