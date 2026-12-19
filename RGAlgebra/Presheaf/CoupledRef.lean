@@ -4,8 +4,8 @@ import RGAlgebra.Presheaf.Basic
 # Coupled refinement, thread by thread
 
 A concrete program `mc` over `γ` refines an abstract one `ma` over `α` under a coupling
-`R ⊆ γ × α` (`CoupledRef`) when, on the coupled state `γ × α`, every run of `mc` that starts
-coupled and stays coupled is a run of `ma`:
+`R ⊆ γ × α` (`CoupledRef`, written `mc ≤[R] ma`) when, on the coupled state `γ × α`, every run
+of `mc` that starts coupled and stays coupled is a run of `ma`:
 
   `(τ R ⨾ fst* mc) ⋒ within R ≤ snd* ma`.
 
@@ -54,6 +54,8 @@ variable {K : Type → Type u} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Te
 abstract states keeping the coupling throughout, is a run of `ma`. -/
 def CoupledRef (R : Set (γ × α)) (mc : K γ) (ma : K α) : Prop :=
   (τ R ⨾ pull Prod.fst mc) ⋒ within R ≤ pull Prod.snd ma
+
+@[inherit_doc] scoped notation:50 mc:51 " ≤[" R "] " ma:51 => CoupledRef R mc ma
 
 variable {R : Set (γ × α)} {mc mc' c₁ c₂ : K γ} {ma ma' a₁ a₂ : K α}
 

@@ -207,6 +207,10 @@ noncomputable instance instParSpanLaws :
   left_iter := pull_rel_iter Agent2.fst
   right_iter := pull_rel_iter Agent2.snd
 
+/-- Over runs, `∥` is the span over runs of two threads, with its laws. -/
+noncomputable instance instTwoThreads : TwoThreads (Cmd (Flagged.fails (Runs S Agent))) S where
+  D := Cmd (Flagged.fails (Runs S Agent2))
+
 /-- Runs of two threads cut where the later finishes (`Cmd.conj_cut`). -/
 noncomputable instance instTwoThreadCut :
     TwoThreadCut (Cmd (Flagged.fails (Runs S Agent2))) S where

@@ -1,5 +1,6 @@
 import RGAlgebra.Prog
 import RGAlgebra.Hoare
+import RGAlgebra.Bracket
 
 /-!
 # Programs as commands sorted by outcome
@@ -25,7 +26,7 @@ programs along it, componentwise, and commutes with bind (`Comp.map_bind`). Such
 for iteration, and commutes with it when it also preserves meets (`SeqHom.map_iter`). This is how a
 program over one state is run over a larger one, or compared with another through a coupling.
 
-Triples `{p} m {Q}` (`Comp.Triple`) have a postcondition for each result. Runs that never
+Triples `⦃p⦄ m ⦃b, Q b⦄` (`Comp.Triple`) have a postcondition for each result. Runs that never
 return satisfy every triple. A program runs within a command `c` exactly when it is below
 `Comp.within c`, which runs `c` and returns anything (`Comp.le_within_iff`), and bounds on runs
 compose through bind (`Comp.run_bind_le`).
@@ -507,5 +508,21 @@ theorem triple_read {α : Type*} [SeqTests C (Set α)] (p : Set α) (f : α → 
 end Triple
 
 end Comp
+
+open Lean PrettyPrinter
+
+/-- `⦃p⦄ m ⦃b, Q⦄`: a run of `m` from `p` that returns `b` ends in `Q` (`Comp.Triple`). -/
+scoped syntax:lead "⦃" term "⦄ " term " ⦃" ident ", " term "⦄" : term
+
+macro_rules | `(⦃$p⦄ $m ⦃$b, $q⦄) => `(Comp.Triple $p $m fun $b => $q)
+
+@[scoped app_unexpander Comp.Triple] meta def unexpandCompTriple : Unexpander
+  | `($_ $p $m fun $b:ident => $q) => `(⦃$p⦄ $m ⦃$b, $q⦄)
+  | _ => throw ()
+
+/-- A program's runs, `⟦m⟧` (`Comp.run`); the notation is declared with `tspec`'s. -/
+@[scoped app_unexpander Comp.run] meta def unexpandRun : Unexpander
+  | `($_ $m) => `(⟦$m⟧)
+  | _ => throw ()
 
 end RGAlgebra

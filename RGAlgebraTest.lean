@@ -21,6 +21,8 @@ import RGAlgebraTest.DataReifCompose
 import RGAlgebraTest.DataReifAssert
 import RGAlgebraTest.CoupledRefFrame
 import RGAlgebraTest.CoupledVCGen
+import RGAlgebraTest.RouteBridge
+import RGAlgebraTest.Notation
 import RGAlgebraTest.DataReifEnvSim
 import RGAlgebraTest.LibStages
 import RGAlgebraTest.Labels

@@ -22,7 +22,7 @@ lenses, not assumed:
   only, or at the last state only;
 - `idv x`: steps that leave `x` unchanged, Meinicke and Hayes's `id(x)`.
 
-**`Liberation`** assumes `E x` on commands, following Isabelle's `lib_lattice`,
+**`Liberation`** assumes `E x` (written `𝔼 x` in Lean) on commands, following Isabelle's `lib_lattice`,
 `test_liberation` and `sync_liberation`:
 
 - (19) `c ≤ E c`;
@@ -141,14 +141,17 @@ labels instead of states (`RGAlgebra.Labelled.par`).
 `RGAlgebra/LocalVar.lean`, after Isabelle's `Local.thy`:
 
 ```
-local x . c = E x (demand id(x) ⋒ c) ⋒ guar id(x)
-var x . c   = idle ⨾ local x . c ⨾ idle
+local x, c = 𝔼 x (demand id(x) ⋒ c) ⋒ guar id(x)          (`localV`)
+var x, c   = idle ⨾ (local x, c) ⨾ idle                      (`varV`)
 ```
+
+Meinicke and Hayes write `local x . c`, `E x` and `var x . c`; the notation follows Lean's
+binders.
 
 Built:
 
 - `lib_demand_idv` and `lib_guar_idv`, from the junction law;
-- `local x . E c = E c ⋒ guar id(x)`;
+- `local x, 𝔼 x c = 𝔼 x c ⋒ guar id(x)`;
 - `introduce_local`, `introduce_var`, and their versions as refinements;
 - the block keeps its guarantee;
 - a part free of `x` moves into the block.
@@ -163,7 +166,7 @@ the abstract `x` and the concrete `y`, beside the observable `z`.
 - A coupling invariant `I` relates them, and is conjoined on every step (`within I`).
 - Coupled refinement is `τ I ⨾ (within I ⋒ c) ≤ τ I ⨾ (within I ⋒ d)`. It is a congruence, and
   it is what `CoupledRef` does over a product of states.
-- The hiding theorem then gives `var y . (frame c) ≤ var x . (frame d)`. Frames say which
+- The hiding theorem then gives `var y, frame c ≤ var x, frame d`. Frames say which
   variables each body may change.
 
 Everything stays over one state type, and the coupling is a predicate on it. Liberation hides
@@ -172,8 +175,8 @@ the representations.
 **Built** (`RGAlgebra/LocalRefine.lean`): the hiding theorem, proved from the axioms with no
 further assumption. In Isabelle it is `CouplingInvariants.dataref`, which is `sorry` there.
 
-- A data structure with `y` hidden is `hideV y init c = E y (τ init ⨾ (c ⋒ demand id(y)))`, a
-  local block without its guarantee.
+- A data structure with `y` hidden is `hide y ∈ init, c = 𝔼 y (τ init ⨾ (c ⋒ demand id(y)))`
+  (`hideV`), a local block without its guarantee.
 - `hideV_of_coupling`: the concrete block refines the abstract block with both representations
   hidden, given:
   - a coupling `I` that depends only on `x` and `y`, and that each concrete start reaches by
@@ -182,8 +185,8 @@ further assumption. In Isabelle it is `CouplingInvariants.dataref`, which is `so
   - their (69): beside coupled runs, the concrete block with `x` liberated is the abstract block.
 - When the abstract block does not mention `y`, that is the abstract block itself
   (`hideV_le_of_coupling`).
-- With frames, the local blocks compare: `(local y . c) ⋒ guar id(x) ≤ (local x . a) ⋒ guar
-  id(y)` (`localV_of_coupling`).
+- With frames, the local blocks compare: `(local y, c) ⋒ guar id(x) ≤ (local x, a) ⋒ guar id(y)`
+  (`localV_of_coupling`).
 
 The proof is the presheaf proof (`Implements.of_coupling`) with liberation in place of pushing
 forward:
@@ -237,13 +240,24 @@ Each block hides a representation, and the two do it the same way.
 - Section 3 shows that liberation is pulling back after pushing forward along the projection to
   the rest.
 
-So a route-A block over `U × γ × α` is the pullback of the route-B block over `U`. The junction
-law of each comes from the presheaf's.
+So a route-A block is the pullback of the route-B block (`RGAlgebra/Presheaf/RouteBridge.lean`).
+When the variable `y` is exactly what a lens `v` hides (`Hides v y`: states observed alike
+differ only in `y`, and setting what is observed leaves `y` alone), the rest of `y` and what `v`
+observes differ by a bijection, the environment leaving `y` alone is the one changing only what
+is observed, and
+
+    hide y ∈ init, c = v.get* ⟪init ▸ c⟫ v          (`hideV_eq_pull_block`).
+
+Pulling back along an observation, which takes every value, reflects refinement
+(`push_pull_of_surjective`), so the two routes refine blocks alike: `⟪ic ▸ c⟫ v ≤ ⟪ia ▸ a⟫ v`
+holds exactly when `hide y ∈ ic, c ≤ hide y ∈ ia, a` (`implements_iff_hideV`). The runs model is an
+instance (`RGAlgebraTest/RouteBridge.lean`). The junction law of each route comes from the
+presheaf's.
 
 Use B when the programs already exist over their own types. Use A when everything is written
 over one state with lenses, or when the result must hold in any model of the algebra.
 
 ## 6. What is left
 
-- **A bridge theorem in the runs model:** a route-A block equals the pullback of the route-B
-  block.
+Nothing in the liberation story. The bridge between the routes is proved for any presheaf with
+the laws liberation along the rests needs (`CylLaws`), the runs model among them.

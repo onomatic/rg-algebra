@@ -42,6 +42,8 @@ throughout.
 * `TwoThreadAlgebra D α` : commands over two threads, with weak conjunction `⋒₂` and steps
   labelled by thread.
 * `ParSpan C α D` : the views `left`, `right` and `merge`, with `∥` the span.
+* `ParSpanLaws C α D` : how the views treat steps, `⋒`, `⨾` and iteration.
+* `TwoThreads C α` : the three together, for statements.
 * `parWith X c d`, written `c ∥[X] d` : parallel composition under the constraint `X`.
 * `TwoThreadAlgebra.leftFirst` : the left thread's steps all come first.
 
@@ -211,6 +213,19 @@ class ParSpanLaws (C : Type*) (α : outParam Type*) [RelyGuaranteeAlgebra C] [Te
   /-- Each thread's view commutes with iteration. -/
   left_iter (c : C) : ParSpan.left (iter c) = (iter (ParSpan.left c) : D)
   right_iter (c : C) : ParSpan.right (iter c) = (iter (ParSpan.right c) : D)
+
+/-- `∥` is a span over two threads, with its laws: the algebra of two threads, the span and the
+span's laws together, so that a statement over an algebra of commands asks for one instance.
+Nothing is assumed beyond the three; rules take them separately and find them here. -/
+class TwoThreads (C : Type*) (α : outParam Type*) [RelyGuaranteeAlgebra C] [Tests C (Set α)]
+    [SyncSteps C α] where
+  /-- Commands over two threads. -/
+  D : Type
+  [twoThreadAlgebra : TwoThreadAlgebra D α]
+  [parSpan : ParSpan C α D]
+  [parSpanLaws : ParSpanLaws C α D]
+
+attribute [instance] TwoThreads.twoThreadAlgebra TwoThreads.parSpan TwoThreads.parSpanLaws
 
 
 namespace ParSpan

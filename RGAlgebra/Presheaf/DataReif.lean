@@ -25,8 +25,9 @@ by the junction law (`Presheaf.push_seq_iter`).
 
 * `obsOnly v` : steps changing only the observable part.
 * `hideEnv v` : an environment changing only the observable part.
-* `block v init c` : what can be observed of a data structure.
-* `Implements` : every observable behaviour of the concrete block is one of the abstract.
+* `block v init c`, written `⟪init ▸ c⟫ v` : what can be observed of a data structure.
+* `Implements`, written `⟪ic ▸ mc⟫ vc ≤ ⟪ia ▸ ma⟫ va` : every observable behaviour of the
+  concrete block is one of the abstract.
 * `blockC`, `ImplementsC` : the same for programs returning values.
 
 ## Main results
@@ -111,6 +112,8 @@ rest is hidden. -/
 def block [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) (c : K σ) : K U :=
   push v.get (τ init ⨾ (c ⋒ hideEnv K v))
 
+@[inherit_doc] scoped notation:max "⟪" init:max " ▸ " c "⟫ " v:max => block v init c
+
 @[gcongr]
 theorem block_mono [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) {c d : K σ} (h : c ≤ d) :
     block v init c ≤ block v init d :=
@@ -161,6 +164,10 @@ concrete block is one of the abstract block. -/
 def Implements (vc : LawfulLens γ U) (ic : Set γ) (mc : K γ) (va : LawfulLens α U) (ia : Set α)
     (ma : K α) : Prop :=
   block vc ic mc ≤ block va ia ma
+
+/-- `⟪ic ▸ mc⟫ vc ≤ ⟪ia ▸ ma⟫ va` is `Implements`, the refinement of blocks it unfolds to. -/
+scoped notation:50 (priority := high) "⟪" ic:max " ▸ " mc "⟫ " vc:max " ≤ " "⟪" ia:max " ▸ " ma
+  "⟫ " va:max => Implements vc ic mc va ia ma
 
 variable {vc : LawfulLens γ U} {ic : Set γ} {mc mc' : K γ} {va : LawfulLens α U} {ia : Set α}
   {ma ma' : K α}
@@ -1074,6 +1081,8 @@ the block of the runs returning it. -/
 def blockC [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) (m : Comp (K σ) β) : Comp (K U) β :=
   Comp.spec fun b => block v init (m.ret b)
 
+@[inherit_doc] scoped notation:max "⟪" init:max " ▸ " m "⟫ " v:max => blockC v init m
+
 @[gcongr] theorem blockC_mono [Nonempty σ] (v : LawfulLens σ U) (init : Set σ) {m m' : Comp (K σ) β}
     (h : m ≤ m') : blockC v init m ≤ blockC v init m' :=
   Comp.spec_mono fun b => block_mono v init ((Comp.le_def.mp h).2 b)
@@ -1091,6 +1100,10 @@ behaviour of the concrete block returning a value is one of the abstract block r
 def ImplementsC (vc : LawfulLens γ U) (ic : Set γ) (mc : Comp (K γ) β) (va : LawfulLens α U)
     (ia : Set α) (ma : Comp (K α) β) : Prop :=
   blockC vc ic mc ≤ blockC va ia ma
+
+/-- `⟪ic ▸ mc⟫ vc ≤ ⟪ia ▸ ma⟫ va` is `ImplementsC`, for programs. -/
+scoped notation:50 (priority := high) "⟪" ic:max " ▸ " mc "⟫ " vc:max " ≤ " "⟪" ia:max " ▸ " ma
+  "⟫ " va:max => ImplementsC vc ic mc va ia ma
 
 variable {vc : LawfulLens γ U} {ic : Set γ} {mc mc' : Comp (K γ) β} {va : LawfulLens α U}
   {ia : Set α} {ma ma' : Comp (K α) β}

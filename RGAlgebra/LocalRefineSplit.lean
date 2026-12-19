@@ -1,5 +1,6 @@
 import RGAlgebra.LocalRefine
-import RGAlgebra.AbortSplit
+import RGAlgebra.ImmAbort
+import RGAlgebra.ParSpan
 
 /-!
 # Local blocks that abort where they say
@@ -12,17 +13,31 @@ where the concrete one does (`hideV_of_split`), and assertions are refined by as
 
 **Coupled refinement over one state.** With both representations variables of one state, a
 concrete program refines an abstract one under a coupling invariant `I` when every run of the
-concrete program from `I` that stays in `I` is a run of the abstract one (`CoupledRefV`). It is
+concrete program from `I` that stays in `I` is a run of the abstract one (`CoupledRefV`,
+written `mc ≤ᵥ[I] ma`). It is
 a congruence for `⨾` and iteration, since conjoining a state invariant splits over `⨾`
-(`Subsystems`), and it compares steps with steps and assertions with assertions. For a concrete
-program that does not mention `x`, it gives the hiding theorem (`hideV_of_coupledRefV`).
+(`Subsystems`); for `∥` where `∥` is a span over two threads (`ParSpanLaws`), since the steps
+staying in `I` split between the threads, each thread's environment being the outside one or
+the other thread; and for `⊔`. It compares steps with steps and assertions with assertions. For
+a concrete program that does not mention `x`, it gives the hiding theorem
+(`hideV_of_coupledRefV`).
+
+**Guarantees instead of splits.** Where a parallel composition aborts does not split thread by
+thread, but a guarantee does (`Guarantees`, kept by `∥`). Beside coupled runs, weak conjunction
+carries the concrete block's aborts along. Those at once are complemented (`ImmediateAborts`)
+and, for a block that does not mention `x`, free of it with their complement disjoint from it
+liberated (Frobenius for `⊓`, `lib_inf`), so they lift from coupled states (`le_lib_of_guar`).
+So threads with assertions inside a local block are refined thread by thread
+(`hideV_of_coupledRefV_guar`), as in the presheaf layer (`Implements.of_coupledRefS_guar`).
 
 ## Main results
 
 * `le_lib_of_split` : a split command lifts, with its aborts.
 * `hideV_of_split` : the hiding theorem for a split block, by a forward simulation.
-* `CoupledRefV` : coupled refinement over one state, with `seq`, `iter`, `atom`, `assert_le`.
+* `CoupledRefV` : coupled refinement over one state, with `seq`, `iter`, `par`, `sup`, `atom`,
+  `assert_le`, `test`, `assert`, `bot`.
 * `hideV_of_coupledRefV` : coupled refinement of the programs gives the hiding theorem.
+* `le_lib_of_guar`, `hideV_of_coupledRefV_guar` : the same for a block guaranteeing its steps.
 -/
 
 namespace RGAlgebra
@@ -41,6 +56,8 @@ section CoupledRefV
 /-- Coupled refinement under the invariant `I`: from a state of `I`, every run of `mc` staying in
 `I` is a run of `ma`. -/
 def CoupledRefV (I : Set α) (mc ma : C) : Prop := (τ I ⨾ mc) ⋒ within I ≤ ma
+
+@[inherit_doc] scoped notation:50 mc:51 " ≤ᵥ[" I "] " ma:51 => CoupledRefV I mc ma
 
 variable {I : Set α} {mc ma c₁ c₂ a₁ a₂ : C}
 
@@ -85,6 +102,50 @@ theorem CoupledRefV.assert_le {p q : Set α} (h : ∀ s ∈ I, s ∈ q → s ∈
         exacts [Or.inl hs, Or.inr hs]
     _ = τ q ⊔ τ qᶜ := test_sup _ _
     _ ≤ τ q ⊔ τ qᶜ ⨾ ⊤ := sup_le_sup le_rfl ((seq_nil _).symm.le.trans (seq_mono_right _ le_top))
+
+theorem CoupledRefV.sup (h₁ : CoupledRefV I c₁ a₁) (h₂ : CoupledRefV I c₂ a₂) :
+    CoupledRefV I (c₁ ⊔ c₂) (a₁ ⊔ a₂) := by
+  unfold CoupledRefV at *
+  rw [seq_sup_right, conj_sup_left]
+  exact sup_le_sup h₁ h₂
+
+/-- A test refines one that holds of every state of `I` where it does. -/
+theorem CoupledRefV.test {p q : Set α} (h : ∀ s ∈ I, s ∈ p → s ∈ q) :
+    CoupledRefV I (τ p : C) (τ q) :=
+  .of_le (by
+    rw [test_seq]
+    exact test_mono fun s hs => h s hs.1 hs.2)
+
+/-- An assertion holding throughout `I` refines doing nothing. -/
+theorem CoupledRefV.assert {p : Set α} (h : ∀ s ∈ I, s ∈ p) :
+    CoupledRefV I (RGAlgebra.assert p : C) nil :=
+  .of_le (by
+    have hI : (τ I : C) = τ I ⨾ τ p := by rw [test_seq, inf_eq_left.mpr fun s hs => h s hs]
+    rw [hI, SeqAlgebra.seq_assoc, test_seq_assert, test_seq]
+    exact test_le_nil _)
+
+/-- Nothing refines nothing: what follows a loop that never exits. -/
+theorem CoupledRefV.bot : CoupledRefV I (⊥ : C) ⊥ := by
+  unfold CoupledRefV
+  rw [test_seq_bot, conj_comm]
+  refine (conj_bot_of_le_chaos ((within_le_iter I).trans ?_)).le
+  rw [chaos_eq_iter (α := α)]
+  exact iter_mono (RGAlgebra.atom_mono (Set.subset_univ _) (Set.subset_univ _))
+
+/-- Coupled refinement is a congruence for `∥`, where `∥` is a span over two threads: the steps
+staying in `I` split between the threads, each thread's environment being the outside one or
+the other thread, whose steps stay in `I` too. -/
+theorem CoupledRefV.par {D : Type*} [TwoThreadAlgebra D α] [ParSpan C α D] [ParSpanLaws C α D]
+    (h₁ : CoupledRefV I c₁ a₁) (h₂ : CoupledRefV I c₂ a₂) :
+    CoupledRefV I (c₁ ∥ c₂) (a₁ ∥ a₂) := by
+  unfold CoupledRefV at *
+  have hw : ∀ c : C, (τ I ⨾ c) ⋒ within I =
+      τ I ⨾ (RGAlgebra.iter (RGAlgebra.atom (relOn I) (relOn I)) ⋒ c) := fun c => by
+    rw [within, ← Tests.test_seq_conj, conj_comm]
+  rw [hw] at h₁ h₂ ⊢
+  have hs := ParSpan.iter_atom_conj_par_le (D := D) (relOn I) (relOn I) c₁ c₂
+  rw [Set.union_self] at hs
+  exact (seq_mono_right _ hs).trans ((Tests.test_seq_par _ _ _).le.trans (par_mono h₁ h₂))
 
 variable [Subsystems.{w} C α]
 
@@ -175,6 +236,35 @@ theorem hideV_of_split {x y : V} (hxy : x ≠ y) {I ic ia : Set α} {mc ma Xn Xa
     _ ≤ lib y (lib x (τ ia ⨾ (ma ⋒ demand (idv x)))) := lib_mono y (lib_mono x hint)
     _ = lib y (hideV C x ia ma) := rfl
 
+omit [LiberationJunction C α V] in
+/-- Coupled runs, from coupled starts and beside a concrete block, are runs of the abstract block
+when the programs are related by coupled refinement. -/
+theorem hint_of_coupledRefV {x y : V} {I ic ia : Set α} {mc ma : C} {gD : Set (α × α)}
+    (h : CoupledRefV I mc ma) :
+    τ (I ∩ ic ∩ ia) ⨾ (iter (atom (relOn I ∩ gD ∩ Set.univ) (relOn I ∩ idv x ∩ idv y)) ⋒
+      (τ ic ⨾ (mc ⋒ demand (idv y)))) ≤ τ ia ⨾ (ma ⋒ demand (idv x)) := by
+  set X : C := τ ic ⨾ (mc ⋒ demand (idv y))
+  set Q0 := I ∩ ic ∩ ia
+  set L : C := iter (atom (relOn I ∩ gD ∩ Set.univ) (relOn I ∩ idv x ∩ idv y))
+  have hdem : (demand (idv y) : C) ≤ chaos := by
+    rw [demand, chaos_eq_iter]
+    exact iter_mono (atom_mono le_rfl (Set.subset_univ _))
+  have hXmc : X ≤ mc :=
+    (test_seq_le _ _).trans ((conj_mono le_rfl hdem).trans (conj_chaos _).le)
+  have hL1 : τ Q0 ⨾ L ≤ demand (idv x) :=
+    (test_seq_le _ _).trans (iter_mono (atom_mono (Set.subset_univ _) fun _ he => he.1.2))
+  have hL2 : τ Q0 ⨾ (L ⋒ X) ≤ ma :=
+    calc τ Q0 ⨾ (L ⋒ X) ≤ τ I ⨾ (iter (atom (relOn I) (relOn I)) ⋒ mc) :=
+          seq_mono (test_mono fun s hs => hs.1.1)
+            (conj_mono (iter_mono (atom_mono (fun _ he => he.1.1) (fun _ he => he.1.1))) hXmc)
+      _ = (τ I ⨾ mc) ⋒ within I := by rw [within, ← Tests.test_seq_conj, conj_comm]
+      _ ≤ ma := h
+  calc τ Q0 ⨾ (L ⋒ X) = τ ia ⨾ ((τ Q0 ⨾ L) ⋒ (τ Q0 ⨾ (L ⋒ X))) := by
+        rw [← Tests.test_seq_conj, ← conj_assoc, conj_idem, ← SeqAlgebra.seq_assoc, test_seq,
+          inf_eq_right.mpr fun s hs => hs.2]
+    _ ≤ τ ia ⨾ (demand (idv x) ⋒ ma) := seq_mono_right _ (conj_mono hL1 hL2)
+    _ = τ ia ⨾ (ma ⋒ demand (idv x)) := by rw [conj_comm]
+
 /-- **Coupled refinement of the programs gives the hiding theorem.** For a concrete program that
 does not mention `x` (`hfree`, `hic`), split into steps of `gD` (`hsplit`, `hn`, `ha`) after
 which `x` can again be chosen to couple (`hgD`), coupled refinement under `I` gives the
@@ -199,29 +289,130 @@ theorem hideV_of_coupledRefV [Subsystems.{w} C α] [InfiniteSync C α] {x y : V}
   refine hideV_of_split hxy hI hinit hsplit' (hshape mn hn) (hshape mab ha) hgDf (G := Set.univ)
     (fun s hs t' ht' => let ⟨t, htI, hv⟩ := hgD s hs t' ht'; ⟨t, htI, hv, trivial⟩) ?_
   -- The concrete block does not mention `x`, so liberating it leaves it as it is.
-  set X : C := τ ic ⨾ (mc ⋒ demand (idv y))
-  have hX : lib x X = X :=
+  have hX : lib x (τ ic ⨾ (mc ⋒ demand (idv y)) : C) = τ ic ⨾ (mc ⋒ demand (idv y)) :=
     (free_test hic).seq (hfree.conj (free_iter (free_atom (libR_univ x) (libR_idv_of_ne hxy))))
   rw [hX]
-  set Q0 := I ∩ ic ∩ ia
-  set L : C := iter (atom (relOn I ∩ gD ∩ Set.univ) (relOn I ∩ idv x ∩ idv y))
-  have hdem : (demand (idv y) : C) ≤ chaos := by
-    rw [demand, chaos_eq_iter]
-    exact iter_mono (atom_mono le_rfl (Set.subset_univ _))
-  have hXmc : X ≤ mc :=
-    (test_seq_le _ _).trans ((conj_mono le_rfl hdem).trans (conj_chaos _).le)
-  have hL1 : τ Q0 ⨾ L ≤ demand (idv x) :=
-    (test_seq_le _ _).trans (iter_mono (atom_mono (Set.subset_univ _) fun _ he => he.1.2))
-  have hL2 : τ Q0 ⨾ (L ⋒ X) ≤ ma :=
-    calc τ Q0 ⨾ (L ⋒ X) ≤ τ I ⨾ (iter (atom (relOn I) (relOn I)) ⋒ mc) :=
-          seq_mono (test_mono fun s hs => hs.1.1)
-            (conj_mono (iter_mono (atom_mono (fun _ he => he.1.1) (fun _ he => he.1.1))) hXmc)
-      _ = (τ I ⨾ mc) ⋒ within I := by rw [within, ← Tests.test_seq_conj, conj_comm]
-      _ ≤ ma := h
-  calc τ Q0 ⨾ (L ⋒ X) = τ ia ⨾ ((τ Q0 ⨾ L) ⋒ (τ Q0 ⨾ (L ⋒ X))) := by
-        rw [← Tests.test_seq_conj, ← conj_assoc, conj_idem, ← SeqAlgebra.seq_assoc, test_seq,
-          inf_eq_right.mpr fun s hs => hs.2]
-    _ ≤ τ ia ⨾ (demand (idv x) ⋒ ma) := seq_mono_right _ (conj_mono hL1 hL2)
-    _ = τ ia ⨾ (ma ⋒ demand (idv x)) := by rw [conj_comm]
+  exact hint_of_coupledRefV h
+
+/-- A refinement into a block liberated by `y` is one into the block, when it does not mention
+`y`. -/
+theorem le_of_le_lib_of_free {y : V} {a b : C} (h : a ≤ lib y b) (hb : Free y b) : a ≤ b :=
+  h.trans hb.le
+
+/-! ### Guarantees instead of splits -/
+
+/-- **A command lifts, with its aborts, beside runs it guarantees.** Route A's `le_push_of_guar`:
+if `X`, from `P` and free of `x`, takes only steps of `S` before it aborts, and `S` lifts to runs
+of `L` from `Q` with `x` liberated, then `X` lifts to runs of `L` from `Q` beside `X` itself.
+Weak conjunction carries the aborts along. Those at once are complemented (`ImmediateAborts`)
+and free of `x` with `X`, so their complement, liberated, stays disjoint from them (`lib_inf`):
+they lift from `Q` too. -/
+theorem le_lib_of_guar [ImmediateAborts C] (x : V) {P Q : Set α} {Y S L : C}
+    (hP : P ⊆ libS x Q) (hL : L ≤ chaos) (hfree : lib x (τ P ⨾ Y) = τ P ⨾ Y)
+    (hX : τ P ⨾ Y ≤ S ⋒ (τ P ⨾ Y)) (hS : S ≤ lib x (τ Q ⨾ L)) :
+    τ P ⨾ Y ≤ lib x (τ Q ⨾ (L ⋒ (τ P ⨾ Y))) := by
+  have hbb : (⊥ : C) ⋒ ⊥ = ⊥ := conj_bot_of_le_chaos bot_le
+  -- The immediate aborts, from `P`, and free of `x`.
+  have hZP : (τ P ⨾ Y) ⋒ ⊥ ≤ τ P ⨾ ⊤ := by
+    rw [conj_comm, conj_test_seq hbb]
+    exact seq_mono_right _ le_top
+  have hZf : lib x ((τ P ⨾ Y) ⋒ ⊥) = (τ P ⨾ Y) ⋒ ⊥ :=
+    calc lib x ((τ P ⨾ Y) ⋒ ⊥) = lib x (⊥ ⋒ lib x (τ P ⨾ Y)) := by rw [hfree, conj_comm]
+      _ = lib x ⊥ ⋒ lib x (τ P ⨾ Y) := lib_conj x _ _
+      _ = (τ P ⨾ Y) ⋒ ⊥ := by rw [lib_bot, hfree, conj_comm]
+  obtain ⟨Z', hZ'⟩ := isComplemented_conj_bot (τ P ⨾ Y)
+  -- So they lift from `Q`.
+  have hZQ : (τ P ⨾ Y) ⋒ ⊥ ≤ lib x (τ Q ⨾ ((τ P ⨾ Y) ⋒ ⊥)) := by
+    have hT : (τ P ⨾ ⊤ : C) ≤ lib x (τ Q ⨾ ((τ P ⨾ Y) ⋒ ⊥)) ⊔ lib x (τ Q ⨾ Z') :=
+      calc (τ P ⨾ ⊤ : C) ≤ lib x (τ Q) ⨾ ⊤ := seq_mono_left (by rw [lib_test]; exact test_mono hP) _
+        _ ≤ lib x (τ Q ⨾ ⊤) := LiberationJunction.lib_seq_top x _
+        _ = _ := by rw [← hZ'.sup_eq_top, seq_sup_right, lib_sup]
+    have hdis : (τ P ⨾ Y) ⋒ ⊥ ⊓ lib x (τ Q ⨾ Z') = ⊥ := by
+      refine le_bot_iff.mp ((inf_le_inf_left _ (lib_mono x (test_seq_le _ _))).trans (le_of_eq ?_))
+      calc (τ P ⨾ Y) ⋒ ⊥ ⊓ lib x Z' = lib x Z' ⊓ lib x ((τ P ⨾ Y) ⋒ ⊥) := by rw [hZf, inf_comm]
+        _ = lib x (Z' ⊓ lib x ((τ P ⨾ Y) ⋒ ⊥)) := (lib_inf x _ _).symm
+        _ = ⊥ := by rw [hZf, inf_comm, hZ'.inf_eq_bot, lib_bot]
+    calc (τ P ⨾ Y) ⋒ ⊥
+        ≤ (τ P ⨾ Y) ⋒ ⊥ ⊓ (lib x (τ Q ⨾ ((τ P ⨾ Y) ⋒ ⊥)) ⊔ lib x (τ Q ⨾ Z')) :=
+          le_inf le_rfl (hZP.trans hT)
+      _ = (τ P ⨾ Y) ⋒ ⊥ ⊓ lib x (τ Q ⨾ ((τ P ⨾ Y) ⋒ ⊥)) ⊔
+          (τ P ⨾ Y) ⋒ ⊥ ⊓ lib x (τ Q ⨾ Z') := inf_sup_left _ _ _
+      _ ≤ lib x (τ Q ⨾ ((τ P ⨾ Y) ⋒ ⊥)) := by
+          rw [hdis, sup_bot_eq]
+          exact inf_le_right
+  -- They are beside the lifted runs.
+  have hZL : (τ P ⨾ Y) ⋒ ⊥ ≤ L ⋒ (τ P ⨾ Y) :=
+    calc (τ P ⨾ Y) ⋒ ⊥ = (τ P ⨾ Y) ⋒ (L ⋒ ⊥) := by rw [conj_bot_of_le_chaos hL]
+      _ = L ⋒ ((τ P ⨾ Y) ⋒ ⊥) := by ac_rfl
+      _ ≤ L ⋒ (τ P ⨾ Y) :=
+          conj_mono le_rfl ((conj_mono le_rfl bot_le).trans (conj_chaos _).le)
+  -- Beside the lifted runs, `X` from outside `Q` keeps only its immediate aborts.
+  have hsplit : (τ Q ⨾ L) ⋒ (τ P ⨾ Y) ≤
+      τ Q ⨾ (L ⋒ (τ P ⨾ Y)) ⊔ τ Qᶜ ⨾ ((τ Q ⨾ L) ⋒ (τ P ⨾ Y)) := by
+    conv_lhs => rw [← nil_seq ((τ Q ⨾ L) ⋒ (τ P ⨾ Y)), ← test_top (C := C),
+      ← sup_compl_eq_top (x := Q), test_sup, seq_sup_left]
+    refine sup_le_sup (le_of_eq ?_) le_rfl
+    rw [Tests.test_seq_conj, ← SeqAlgebra.seq_assoc, test_seq, inf_idem, ← Tests.test_seq_conj]
+  have hout : τ Qᶜ ⨾ ((τ Q ⨾ L) ⋒ (τ P ⨾ Y)) ≤ (τ P ⨾ Y) ⋒ ⊥ := by
+    rw [Tests.test_seq_conj, ← SeqAlgebra.seq_assoc, test_seq, compl_inf_eq_bot, test_bot,
+      magic_seq, conj_comm]
+    exact conj_mono (test_seq_le _ _) le_rfl
+  calc τ P ⨾ Y ≤ S ⋒ (τ P ⨾ Y) := hX
+    _ ≤ lib x (τ Q ⨾ L) ⋒ lib x (τ P ⨾ Y) := conj_mono hS hfree.ge
+    _ = lib x ((τ Q ⨾ L) ⋒ lib x (τ P ⨾ Y)) := (lib_conj x _ _).symm
+    _ = lib x ((τ Q ⨾ L) ⋒ (τ P ⨾ Y)) := by rw [hfree]
+    _ ≤ lib x (τ Q ⨾ (L ⋒ (τ P ⨾ Y))) ⊔ lib x ((τ P ⨾ Y) ⋒ ⊥) := by
+        rw [← lib_sup]
+        exact lib_mono x (hsplit.trans (sup_le_sup le_rfl hout))
+    _ ≤ lib x (τ Q ⨾ (L ⋒ (τ P ⨾ Y))) :=
+        sup_le le_rfl (by
+          rw [hZf]
+          exact hZQ.trans (lib_mono x (seq_mono_right _ hZL)))
+
+/-- **Coupled refinement of programs guaranteeing their steps gives the hiding theorem.** As
+`hideV_of_coupledRefV`, for a concrete program whose steps before it aborts are in `gD`
+(`Guarantees`), which `∥` keeps, so threads with assertions inside the block are covered;
+immediate aborts are complemented (`ImmediateAborts`). -/
+theorem hideV_of_coupledRefV_guar [ImmediateAborts C] [InfiniteSync C α] {x y : V} (hxy : x ≠ y)
+    {I ic ia : Set α} {mc ma : C} {gD : Set (α × α)}
+    (hI : ∀ s ∈ I, ∀ t, (s, t) ∈ idv x → (s, t) ∈ idv y → t ∈ I)
+    (hinit : ic ⊆ libS x (I ∩ ic ∩ ia)) (hic : libS x ic = ic)
+    (hg : Guarantees gD mc) (hfree : Free x mc) (hgDf : libR x gD = gD)
+    (hgD : ∀ s ∈ I, ∀ t', (s, t') ∈ gD → ∃ t ∈ I, (t', t) ∈ vary x)
+    (h : CoupledRefV I mc ma) :
+    hideV C y ic mc ≤ lib y (hideV C x ia ma) := by
+  have hX : lib x (τ ic ⨾ (mc ⋒ demand (idv y))) = τ ic ⨾ (mc ⋒ demand (idv y)) :=
+    (free_test hic).seq (hfree.conj (free_iter (free_atom (libR_univ x) (libR_idv_of_ne hxy))))
+  -- The block takes steps of `gD` before it aborts.
+  have hXS : τ ic ⨾ (mc ⋒ demand (idv y)) ≤
+      (τ ic ⨾ iter (atom gD (idv y))) ⋒ (τ ic ⨾ (mc ⋒ demand (idv y))) := by
+    rw [← Tests.test_seq_conj]
+    refine seq_mono_right _ ?_
+    have he : (guar gD : C) ⋒ demand (idv y) = iter (atom gD (idv y)) := by
+      rw [guar_eq_iter, demand, iter_atom_conj_iter, atom_conj_atom, Set.inter_univ,
+        Set.univ_inter]
+    calc mc ⋒ demand (idv y) ≤ (guar gD ⋒ mc) ⋒ demand (idv y) := conj_mono hg le_rfl
+      _ = (guar gD ⋒ demand (idv y)) ⋒ (mc ⋒ demand (idv y)) := by
+          rw [← conj_idem (demand (idv y) : C)]
+          ac_rfl
+      _ = _ := by rw [he]
+  -- Its steps lift to coupled runs, by the junction law.
+  have hK : (τ ic ⨾ iter (atom gD (idv y)) : C) ≤ lib x (τ (I ∩ ic ∩ ia) ⨾
+      iter (atom (relOn I ∩ gD ∩ Set.univ) (relOn I ∩ idv x ∩ idv y))) := by
+    have h := le_lib_coupledVS (C := C) hxy hI hinit (ia := ia) (G := Set.univ) hgDf
+      (libR_empty x) (Set.empty_subset _)
+      (fun s hs t' ht' => let ⟨t, htI, hv⟩ := hgD s hs t' ht'; ⟨t, htI, hv, trivial⟩)
+    rwa [iter_sup_abort_empty, coupledVS, Set.inter_empty, iter_sup_abort_empty] at h
+  have hL : (iter (atom (relOn I ∩ gD ∩ Set.univ) (relOn I ∩ idv x ∩ idv y)) : C) ≤ chaos := by
+    rw [chaos_eq_iter (α := α)]
+    exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
+  calc hideV C y ic mc = lib y (τ ic ⨾ (mc ⋒ demand (idv y))) := rfl
+    _ ≤ lib y (lib x (τ (I ∩ ic ∩ ia) ⨾
+        (iter (atom (relOn I ∩ gD ∩ Set.univ) (relOn I ∩ idv x ∩ idv y)) ⋒
+          (τ ic ⨾ (mc ⋒ demand (idv y)))))) :=
+        lib_mono y (le_lib_of_guar x hinit hL hX hXS hK)
+    _ ≤ lib y (lib x (τ ia ⨾ (ma ⋒ demand (idv x)))) :=
+        lib_mono y (lib_mono x (hint_of_coupledRefV h))
+    _ = lib y (hideV C x ia ma) := rfl
 
 end RGAlgebra

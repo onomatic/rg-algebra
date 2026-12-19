@@ -18,7 +18,8 @@ state over the same one along a map of states (`RGAlgebra.Presheaf`).
 
 ## Guarantees with aborts
 
-`Guarantees g c` says that every step `c` takes before it aborts is in `g`: `c ≤ guar g ⋒ c`.
+`Guarantees g c`, written `c ⊩ guar g`, says that every step `c` takes before it aborts is in
+`g`: `c ≤ guar g ⋒ c`.
 Weak conjunction keeps the aborts of `c`, so this says nothing of where `c` aborts, only of the
 steps before. Guarantees hold of tests, assertions and atoms, are kept by `⊔`, `⨾` and `∥`
 (`Guarantees.par`, by exchanging `∥` and `⋒`), and follow from a split into what a command does
@@ -85,6 +86,15 @@ variable {C α : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α)] [SyncSteps C
 
 /-- Every step `c` takes before it aborts is in `g`. -/
 def Guarantees (g : Set (α × α)) (c : C) : Prop := c ≤ guar g ⋒ c
+
+@[inherit_doc Guarantees] scoped syntax:50 term:51 " ⊩ " &"guar " term:max : term
+
+macro_rules | `($c ⊩ guar $g) => `(Guarantees $g $c)
+
+set_option hygiene false in
+@[scoped app_unexpander Guarantees] meta def unexpandGuarantees : Lean.PrettyPrinter.Unexpander
+  | `($_ $g $c) => `($c ⊩ guar $g)
+  | _ => throw ()
 
 theorem Guarantees.of_le {g : Set (α × α)} {c : C} (h : c ≤ guar g) : Guarantees g c :=
   le_conj h le_rfl

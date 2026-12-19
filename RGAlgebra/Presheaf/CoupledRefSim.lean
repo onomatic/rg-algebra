@@ -10,8 +10,9 @@ abstract trajectory, not one chosen for it. That suits a coupling where the abst
 determined by the concrete one, and is too strong for a relation, where a concrete step may be
 matched by an abstract step to one coupled state but not to another.
 
-`CoupledRefS R G E mc ma` asks it only of the coupled runs whose program steps, seen as steps of
-pairs, are in `G`, and whose environment steps are in `E`: those a forward simulation chooses.
+`CoupledRefS R G E mc ma`, written `mc ≤[R; G, E] ma`, asks it only of the coupled runs whose
+program steps, seen as steps of pairs, are in `G`, and whose environment steps are in `E`: those
+a forward simulation chooses.
 It is a congruence for `⨾` and iteration, since conjoining an iterated atom distributes over `⨾`
 (`Subsystems`), and compares steps with steps and assertions with assertions. With `E` the
 environment of a block, changing the observable part alike on both sides (`envPair`), it gives
@@ -57,6 +58,8 @@ abstract states keeping the coupling, program steps of pairs in `G` and environm
 def CoupledRefS (R : Set (γ × α)) (G E : Set ((γ × α) × (γ × α))) (mc : K γ) (ma : K α) :
     Prop :=
   ((τ R ⨾ pull Prod.fst mc) ⋒ within R) ⋒ iter (atom G E) ≤ pull Prod.snd ma
+
+@[inherit_doc] scoped notation:50 mc:51 " ≤[" R "; " G ", " E "] " ma:51 => CoupledRefS R G E mc ma
 
 omit [Presheaf K] in
 private theorem conj_iter_atom_le {σ : Type} (c : K σ) (G E : Set (σ × σ)) :

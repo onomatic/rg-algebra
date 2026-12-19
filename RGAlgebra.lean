@@ -1,4 +1,5 @@
 import RGAlgebra.Basic
+import RGAlgebra.Bracket
 import RGAlgebra.GrwIn
 import RGAlgebra.Tests
 import RGAlgebra.Model.Trivial
@@ -68,6 +69,7 @@ import RGAlgebra.Contracts
 import RGAlgebra.RGVCGen
 import RGAlgebra.Presheaf.DataReifVCGen
 import RGAlgebra.Presheaf.CoupledVCGen
+import RGAlgebra.Presheaf.RouteBridge
 import RGAlgebra.RGInterp
 import RGAlgebra.World
 import RGAlgebra.Generalize

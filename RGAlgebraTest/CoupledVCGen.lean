@@ -58,7 +58,8 @@ example (cap : ℕ) : Guarantees incY (bumpC cap ∥ bumpC cap) := by
   guar_vcgen
 
 /-- Threads stepping differently, under the union of their steps. -/
-example : Guarantees (incY ∪ incX) (iter (atom incY Set.univ) ∥ iter (atom incX Set.univ) : K ℕ) := by
+example :
+    Guarantees (incY ∪ incX) (iter (atom incY Set.univ) ∥ iter (atom incX Set.univ) : K ℕ) := by
   guar_vcgen
 
 /-- A loop whose body may not step first is not bounded: the condition is left. -/
@@ -109,7 +110,8 @@ example (cap : ℕ) (G E : Set ((ℕ × ℕ) × (ℕ × ℕ))) :
 
 /-- The blocks of programs returning nothing, as of their runs. -/
 example (cap : ℕ) :
-    ImplementsC (hiddenLens ℕ) {c | c = 0} (bumpCP cap) (hiddenLens ℕ) {a | a = 0} (bumpAP cap) := by
+    ImplementsC (hiddenLens ℕ) {c | c = 0} (bumpCP cap)
+      (hiddenLens ℕ) {a | a = 0} (bumpAP cap) := by
   dr_vcgen sim R using Set.univ, incY with simp only [R, incY, incX, Set.mem_ofPred_eq] at *; omega
   case hinit => exact fun c hc => ⟨0, rfl, show c = 2 * 0 by omega⟩
   case hsim =>

@@ -40,7 +40,7 @@ set_option linter.unusedSectionVars false
 
 variable {C α : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α)] [SyncSteps C α]
 
-/-- Under rely `r`, guaranteeing `g`, terminating related by `q`. -/
+/-- Under rely `r`, guaranteeing `g`, terminating related by `q`: `guar g ⋒ rely r ⋒ ⟦q⟧`. -/
 def rgt (r g q : Set (α × α)) : C := guar g ⋒ rely r ⋒ tspec q
 
 theorem rgt_eq (r g q : Set (α × α)) : (rgt r g q : C) = rely r ⋒ guar g ⋒ tspec q := by

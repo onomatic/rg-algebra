@@ -544,9 +544,15 @@ Pieces fixed in advance need no separating conjunction of commands; dynamic spli
 transfer) would, through a spatial span with its own Frobenius law, and are not done.
 
 Route A has the same (`RGAlgebra/LocalRefineSplit.lean`): the hiding theorem for split blocks
-(`hideV_of_split`), coupled refinement over one state (`CoupledRefV`), and the bridge
-(`hideV_of_coupledRefV`); a bounded counter with its bounds check is in
-`RGAlgebraTest/LocalVar.lean` (`bound_le`).
+(`hideV_of_split`), coupled refinement over one state (`CoupledRefV`, a congruence for `⨾`,
+iteration, `⊔`, and `∥` where `∥` is a span over two threads), and the bridge
+(`hideV_of_coupledRefV`), or through a guarantee for threads with assertions
+(`hideV_of_coupledRefV_guar`, by `le_lib_of_guar`: the immediate aborts of a block free of `x`
+are free of it, and their complement, liberated, stays disjoint from them by Frobenius for `⊓`).
+`dr_vcgen local I using gD` applies them. A bounded counter with its bounds check, alone and two
+in parallel, is in `RGAlgebraTest/LocalVar.lean` (`bound_le`, `bound_par_le`). A route-A block
+is the pullback of the route-B block (`RGAlgebra/Presheaf/RouteBridge.lean`), so the two routes
+refine blocks alike (`implements_iff_hideV`).
 
 `dr_vcgen rel R using rc, gc, qc` handles relational couplings function by function: with the
 whole state hidden it applies `ImplementsC.of_transport_stepped_hidden`, hands the program's

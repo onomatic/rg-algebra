@@ -3,8 +3,9 @@ import RGAlgebra.Comp
 /-!
 # Parallel composition of programs
 
-Two programs run in parallel return both their results (`Comp.par`): the runs returning
-`(b₁, b₂)` are those of the first returning `b₁` beside those of the second returning `b₂`.
+Two programs run in parallel return both their results (`Comp.par`, written `m₁ ∥ m₂` with
+`Comp` open): the runs returning `(b₁, b₂)` are those of the first returning `b₁` beside those
+of the second returning `b₂`.
 
 A parallel composition finishes exactly when both sides do (`par_seq_bot`): beside a thread
 that never finishes, abort after the composition is abort after that thread, since abort beside
@@ -189,6 +190,10 @@ theorem par_bind_le (m₁ : Comp C β₁) (m₂ : Comp C β₂) (f₁ : β₁ �
     exact le_sup_of_le_right ((seq_par_exchange _ _ _ _).trans (RGAlgebra.par_mono
       (le_sup_of_le_right (le_iSup_of_le b.1 le_rfl))
       (le_sup_of_le_right (le_iSup_of_le b.2 le_rfl))))
+
+/-- `m₁ ∥ m₂`, with `Comp` open: `par`. Scoped to `Comp`, so that `∥` on commands elsewhere is
+not overloaded. -/
+scoped infixl:72 " ∥ " => par
 
 end Comp
 

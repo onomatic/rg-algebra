@@ -11,7 +11,7 @@ algebra*, Theorem 1; `CouplingInvariants.dataref` in the Isabelle development, w
 The abstract representation is a variable `x` of the state, the concrete one a variable `y`.
 A data structure started in `init` and running `c`, with `y` hidden, is
 
-    hideV y init c = E y (τ init ⨾ (c ⋒ demand id(y)))
+    hide y ∈ init, c = 𝔼 y (τ init ⨾ (c ⋒ demand id(y)))
 
 inside it the environment leaves `y` alone, and outside `y` is liberated (`hideV`). It is a
 local variable block without its guarantee (`localV_eq_hideV`).
@@ -92,6 +92,14 @@ variable (C) in
 /-- A data structure started in `init` and running `c`, with `y` hidden: inside, the environment
 leaves `y` alone; outside, `y` is liberated. -/
 def hideV (y : V) (init : Set α) (c : C) : C := lib y (τ init ⨾ (c ⋒ demand (idv y)))
+
+@[inherit_doc hideV] scoped syntax:51 "hide " term:max " ∈ " term:max ", " term:51 : term
+
+macro_rules | `(hide $y ∈ $init, $c) => `(hideV _ $y $init $c)
+
+@[scoped app_unexpander hideV] meta def unexpandHideV : Lean.PrettyPrinter.Unexpander
+  | `($_ $_ $y $init $c) => `(hide $y ∈ $init, $c)
+  | _ => throw ()
 
 @[gcongr] theorem hideV_mono (y : V) (init : Set α) {c d : C} (h : c ≤ d) :
     hideV C y init c ≤ hideV C y init d :=

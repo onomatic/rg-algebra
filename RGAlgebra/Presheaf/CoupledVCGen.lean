@@ -2,6 +2,7 @@ import RGAlgebra.Presheaf.CoupledRefSim
 import RGAlgebra.Presheaf.DataReifEnvSim
 import RGAlgebra.Presheaf.DataReifVCGen
 import RGAlgebra.CompRun
+import RGAlgebra.LocalRefineSplit
 
 /-!
 # Generating the conditions of a coupled refinement
@@ -44,11 +45,17 @@ abstract state. Under explicit environments (`ImplementsE`) it goes through
 the environments (`hE`). For programs returning nothing, `ImplementsC` and `ImplementsCE` are
 reduced to their runs (`ImplementsC.of_run`).
 
+`dr_vcgen local I using gD` is route A's: it reduces the hiding theorem
+`hideV C y ic mc ≤ lib y (hideV C x ia ma)` to coupled refinement over one state under the
+invariant `I` (`CoupledRefV`, which `coupled_vcgen` walks too), through the guarantee
+(`hideV_of_coupledRefV_guar`) or a split (`hideV_of_coupledRefV`). Against the abstract block
+itself, that it does not mention `y` is left (`hfreeA`).
+
 ## Main results
 
 * `CoupledRefS.sup`, `CoupledRefS.test`, `CoupledRefS.assert`, `CoupledRefS.bot`.
 * `test_le_guar`, `seq_le_guar`, `atom_le_guar`, `iter_le_guar` : bounds by `guar g`.
-* tactics `coupled_vcgen`, `guar_vcgen`, `dr_vcgen sim`.
+* tactics `coupled_vcgen`, `guar_vcgen`, `dr_vcgen sim`, `dr_vcgen local`.
 -/
 
 namespace RGAlgebra
@@ -191,11 +198,12 @@ def setLastArgs (g : MVarId) (new : Array Expr) : MetaM MVarId := do
 
 /-! #### Coupled refinement -/
 
-/-- The predicate and the two programs of a goal `CoupledRefS R G E c a` or `CoupledRef R c a`. -/
+/-- The predicate and the two programs of a goal `CoupledRefS R G E c a`, `CoupledRef R c a` or,
+over one state, `CoupledRefV I c a`. -/
 def coupled? (g : MVarId) : MetaM (Option (Name × Expr × Expr)) := do
   let t := (← instantiateMVars (← g.getType)).consumeMData
   let some p := t.getAppFn.constName? | return none
-  unless p == ``CoupledRefS || p == ``CoupledRef do return none
+  unless p == ``CoupledRefS || p == ``CoupledRef || p == ``CoupledRefV do return none
   let args := t.getAppArgs
   return some (p, args[args.size - 2]!, args[args.size - 1]!)
 
@@ -436,6 +444,41 @@ syntax (name := guarVcgen) "guar_vcgen" (" with " tacticSeq)? : tactic
   compToCmd
   runCore guarGoal "guar_vcgen" tac?
 
+/-- After a bridge is applied: split, bound and walk the goals it leaves by their tags, state
+the rest over states, and try the closing tactic on each. -/
+def processDrGoals (tac? : Option (TSyntax ``Lean.Parser.Tactic.tacticSeq)) (rest : List MVarId) :
+    TacticM Unit := do
+  let goals ← getGoals
+  let byTag ← goals.mapM fun g => return ((← g.getTag).eraseMacroScopes, g)
+  let find (n : Name) := byTag.find? (·.1 == n) |>.map (·.2)
+  -- What the program does without aborting, and where it aborts, the split finds.
+  for n in [`mn, `mab] do
+    if let some m := find n then m.setKind .natural
+  let mut out := #[]
+  -- The split first: it fixes what the bounds are of.
+  if let some hs := find `hsplit then
+    out := out ++ (← splitGoal hs)
+    for n in [`hn, `ha] do
+      if let some h := find n then
+        out := out ++ (← guarLe h)
+  if let some hg := find `hg then out := out ++ (← guarGoal hg)
+  if let some hR := find `hR then
+    setGoals [hR]
+    evalTactic (← `(tactic| try (intros; assumption)))
+    out := out ++ (← getGoals)
+  if let some h := find `h then out := out ++ (← coupledGoal h)
+  -- The rest, the start, the simulation and the environments' match among them, as they are.
+  let handled := [`mn, `mab, `hsplit, `hn, `ha, `hg, `hR, `h]
+  for (n, g) in byTag do
+    unless handled.contains n do out := out.push g
+  let mut simped := #[]
+  for g in out do
+    if ← g.isAssigned then continue
+    setGoals [g]
+    if (← g.getTag) != `coupled then simpSide
+    simped := simped ++ (← getGoals)
+  setGoals ((← closeWith tac? simped.toList) ++ rest)
+
 /-- Reduce `Implements vc ic mc va ia ma`, or `ImplementsE` under explicit environments, to
 coupled refinement of `mc` by `ma` along the simulation `G2` under the coupling `R`, the concrete
 program's steps in `gD`. The coupled refinement is handed to `coupled_vcgen`, and that the
@@ -483,35 +526,41 @@ syntax (name := drVcgenSim) "dr_vcgen " &"sim " term:max " using " term ", " ter
   else
     throwError "dr_vcgen sim: the goal is not `Implements`, `ImplementsE`, `ImplementsC` or \
       `ImplementsCE`:{indentExpr t}"
-  let goals ← getGoals
-  let byTag ← goals.mapM fun g => return ((← g.getTag).eraseMacroScopes, g)
-  let find (n : Name) := byTag.find? (·.1 == n) |>.map (·.2)
-  -- What the program does without aborting, and where it aborts, the split finds.
-  for n in [`mn, `mab] do
-    if let some m := find n then m.setKind .natural
-  let mut out := #[]
-  -- The split first: it fixes what the bounds are of.
-  if let some hs := find `hsplit then
-    out := out ++ (← splitGoal hs)
-    for n in [`hn, `ha] do
-      if let some h := find n then
-        out := out ++ (← guarLe h)
-  if let some hg := find `hg then out := out ++ (← guarGoal hg)
-  if let some hR := find `hR then
-    setGoals [hR]
-    evalTactic (← `(tactic| try (intros; assumption)))
-    out := out ++ (← getGoals)
-  if let some h := find `h then out := out ++ (← coupledGoal h)
-  -- The rest, the start, the simulation and the environments' match among them, as they are.
-  let handled := [`mn, `mab, `hsplit, `hn, `ha, `hg, `hR, `h]
-  for (n, g) in byTag do
-    unless handled.contains n do out := out.push g
-  let mut simped := #[]
-  for g in out do
-    if ← g.isAssigned then continue
-    setGoals [g]
-    if (← g.getTag) != `coupled then simpSide
-    simped := simped ++ (← getGoals)
-  setGoals ((← closeWith tac? simped.toList) ++ rest)
+  processDrGoals tac? rest
+
+/-- Reduce the hiding theorem of route A, `hideV C y ic mc ≤ lib y (hideV C x ia ma)`, to coupled
+refinement over one state under the invariant `I`, the concrete program's steps in `gD`
+(`hideV_of_coupledRefV_guar`, or `hideV_of_coupledRefV` without `ImmediateAborts`), and run
+`coupled_vcgen` and `guar_vcgen`. Where the right side is not liberated by `y`, that the abstract
+block does not mention `y` is left (`hfreeA`). Left besides are the coupling's conditions, the
+start `hinit`, and that the concrete program and its starts do not mention `x` (`hfree`, `hic`,
+`hgDf`); `with tac` is tried on each. -/
+syntax (name := drVcgenLocal) "dr_vcgen " &"local " term:max " using " term
+  (" with " tacticSeq)? : tactic
+
+@[tactic drVcgenLocal] def evalDrVcgenLocal : Tactic := fun stx => do
+  let I : Term := ⟨stx[2]⟩
+  let gD : Term := ⟨stx[4]⟩
+  let tac? := if stx[5].getNumArgs == 2 then some ⟨stx[5][1]⟩ else none
+  let rest := (← getGoals).drop 1
+  setGoals [← getMainGoal]
+  compToCmd
+  let t := (← instantiateMVars (← (← getMainGoal).getType)).consumeMData
+  let some (_, _, _, rhs) := t.app4? ``LE.le |
+    throwError "dr_vcgen local: the goal is not a refinement of blocks:{indentExpr t}"
+  unless rhs.consumeMData.isAppOf ``RGAlgebra.Liberation.lib do
+    let lhs := t.appFn!.appArg!.consumeMData
+    unless lhs.isAppOf ``RGAlgebra.hideV do
+      throwError "dr_vcgen local: the goal is not a refinement of a block `hideV`:{indentExpr t}"
+    let y ← Term.exprToSyntax lhs.getAppArgs[lhs.getAppArgs.size - 3]!
+    evalTactic (← `(tactic| refine RGAlgebra.le_of_le_lib_of_free (y := $y) ?_ ?hfreeA))
+  evalTactic (← `(tactic| first
+    | refine RGAlgebra.hideV_of_coupledRefV_guar ?hxy (I := $I) (gD := $gD) ?hI ?hinit ?hic ?hg
+        ?hfree ?hgDf ?hgD ?h
+    | refine RGAlgebra.hideV_of_coupledRefV ?hxy (I := $I) (gD := $gD) (mn := ?mn) (mab := ?mab)
+        ?hI ?hinit ?hic ?hsplit ?hn ?ha ?hfree ?hgDf ?hgD ?h
+    | fail "dr_vcgen local: the goal is not `hideV C y ic mc ≤ lib y (hideV C x ia ma)`, or the \
+        instances of `hideV_of_coupledRefV` are missing"))
+  processDrGoals tac? rest
 
 end RGAlgebra

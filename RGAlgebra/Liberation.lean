@@ -264,7 +264,7 @@ variable {C : Type*} {α : Type u} {V : Type v} [RelyGuaranteeAlgebra C] [Tests 
   [SyncSteps C α] [Vars α V] [Liberation C α V]
 
 /-- `E x`. -/
-scoped notation "𝔼" => Liberation.lib
+scoped[RGAlgebra] notation "𝔼" => Liberation.lib
 
 theorem lib_iSup {ι : Sort*} (x : V) (f : ι → C) : lib x (⨆ i, f i) = ⨆ i, lib x (f i) := by
   rw [← sSup_range, lib_sSup, iSup_range]

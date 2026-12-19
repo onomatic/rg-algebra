@@ -7,10 +7,10 @@ import Mathlib.Order.FixedPoints
 Three iterations of a command `c`, following `General/Iteration.thy` and
 `General/Distributive_Iteration.thy` of the Isabelle rg-algebra development:
 
-* `iter c`, `c` any number of times, possibly infinitely often: the greatest fixpoint of
-  `x ↦ nil ⊔ c ⨾ x` (Hayes's `c^ω`);
-* `fiter c`, `c` finitely often: the least fixpoint of the same map (`c⋆`);
-* `infiter c`, `c` infinitely often: the greatest fixpoint of `x ↦ c ⨾ x` (`c∞`).
+* `iter c`, written `c ^ω`, `c` any number of times, possibly infinitely often: the greatest
+  fixpoint of `x ↦ nil ⊔ c ⨾ x` (Hayes's `c^ω`);
+* `fiter c`, written `c ^*`, `c` finitely often: the least fixpoint of the same map;
+* `infiter c`, written `c ^∞`, `c` infinitely often: the greatest fixpoint of `x ↦ c ⨾ x`.
 
 Commands are ordered by behaviours, so a greatest fixpoint is the one with the most behaviours,
 including the infinite ones. (Hayes et al.'s papers order by refinement, where `c^ω` is a least
@@ -111,6 +111,8 @@ def iterHom (c : C) : C →o C := unfoldHom c nil
 /-- ω-iteration: `c` any number of times, possibly infinitely often. -/
 def iter (c : C) : C := OrderHom.gfp (iterHom c)
 
+@[inherit_doc] scoped notation:80 c:80 " ^ω" => iter c
+
 theorem iter_unfold (c : C) : iter c = nil ⊔ c ⨾ iter c :=
   (OrderHom.map_gfp (iterHom c)).symm
 
@@ -163,6 +165,8 @@ theorem iter_seq_unfold (c d : C) : iter c ⨾ d = d ⊔ c ⨾ (iter c ⨾ d) :=
 
 /-- Finite iteration: `c` any finite number of times. -/
 def fiter (c : C) : C := OrderHom.lfp (iterHom c)
+
+@[inherit_doc] scoped notation:80 c:80 " ^*" => fiter c
 
 theorem fiter_unfold (c : C) : fiter c = nil ⊔ c ⨾ fiter c :=
   (OrderHom.map_lfp (iterHom c)).symm
@@ -271,6 +275,8 @@ def infiterHom (c : C) : C →o C := ⟨fun x => c ⨾ x, fun _ _ h => seq_mono_
 
 /-- Infinite iteration: `c` infinitely often. -/
 def infiter (c : C) : C := OrderHom.gfp (infiterHom c)
+
+@[inherit_doc] scoped notation:80 c:80 " ^∞" => infiter c
 
 theorem infiter_unfold (c : C) : infiter c = c ⨾ infiter c :=
   (OrderHom.map_gfp (infiterHom c)).symm

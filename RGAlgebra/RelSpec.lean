@@ -1,5 +1,6 @@
 import RGAlgebra.Termination
 import Mathlib.Basic.Rel
+import RGAlgebra.Bracket
 
 /-!
 # Specifications by relations
@@ -397,6 +398,11 @@ theorem fiter_pspec_le (r : Set (α × α)) : fiter (pspec r : C) ≤ pspec (rel
 
 /-- Total correctness: partial correctness, and terminating. -/
 def tspec (q : Set (α × α)) : C := pspec q ⋒ terminate
+
+/-- `⟦q⟧` (`RGAlgebra.bracketStx`). -/
+@[scoped app_unexpander tspec] meta def unexpandTspec : Lean.PrettyPrinter.Unexpander
+  | `($_ $q) => `(⟦$q⟧)
+  | _ => throw ()
 
 theorem tspec_eq (q : Set (α × α)) : (tspec q : C) = relSpec terminate q := by
   rw [tspec, conj_comm, pspec, conj_relSpec, conj_comm, chaos_conj]

@@ -4,7 +4,7 @@ import RGAlgebra.Iteration
 /-!
 # Hoare triples from tests
 
-In a sequential algebra with tests, the triple `{p} c {q}` is
+In a sequential algebra with tests, the triple `⦃p⦄ c ⦃q⦄` (`HTriple`) is
 
     τ p ⨾ c ≤ c ⨾ τ q,
 
@@ -27,6 +27,8 @@ variable {C P : Type*} [SeqAlgebra C] [CompleteBooleanAlgebra P] [SeqTests C P]
 
 /-- The Hoare triple `{p} c {q}`. -/
 def HTriple (p : P) (c : C) (q : P) : Prop := (τ p : C) ⨾ c ≤ c ⨾ τ q
+
+@[inherit_doc] scoped notation:lead "⦃" p "⦄ " c " ⦃" q "⦄" => HTriple p c q
 
 variable {p p' q q' r : P} {c d : C}
 

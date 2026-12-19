@@ -5,12 +5,12 @@ import RGAlgebra.Idle
 # Local variables
 
 Meinicke and Hayes (the Isabelle theory `AbstractAtomicTest/Local.thy`) build local variable
-blocks from liberation. Inside `local x . c` the environment may not change `x` (a demand), and
-outside it `x` is liberated, so its value is invisible; the block itself leaves `x` alone (a
-guarantee):
+blocks from liberation. Inside `local x . c`, written `local x, c` here, the environment may not
+change `x` (a demand), and outside it `x` is liberated, so its value is invisible; the block
+itself leaves `x` alone (a guarantee):
 
-    local x . c = E x (demand id(x) ⋒ c) ⋒ guar id(x)          (`localV`)
-    var x . c   = idle ⨾ local x . c ⨾ idle                       (`varV`)
+    local x, c = 𝔼 x (demand id(x) ⋒ c) ⋒ guar id(x)          (`localV`)
+    var x, c   = idle ⨾ (local x, c) ⨾ idle                      (`varV`)
 
 The demand is the dual of a rely: the environment's steps are in `r`, and there is no behaviour
 otherwise (`demand`). Liberating the demand and the guarantee for `id(x)` gives `chaos`
@@ -64,6 +64,21 @@ def localV (x : V) (c : C) : C := lib x (demand (idv x) ⋒ c) ⋒ guar (idv x)
 
 /-- `var x . c`: a local block, idling before and after. -/
 def varV (x : V) (c : C) : C := idle ⨾ localV C x c ⨾ idle
+
+@[inherit_doc localV] scoped syntax:51 "local " term:max ", " term:51 : term
+@[inherit_doc varV] scoped syntax:51 "var " term:max ", " term:51 : term
+
+macro_rules
+  | `(local $x, $c) => `(localV _ $x $c)
+  | `(var $x, $c) => `(varV $x $c)
+
+@[scoped app_unexpander localV] meta def unexpandLocalV : Lean.PrettyPrinter.Unexpander
+  | `($_ $_ $x $c) => `(local $x, $c)
+  | _ => throw ()
+
+@[scoped app_unexpander varV] meta def unexpandVarV : Lean.PrettyPrinter.Unexpander
+  | `($_ $x $c) => `(var $x, $c)
+  | _ => throw ()
 
 @[gcongr] theorem localV_mono (x : V) {c d : C} (h : c ≤ d) : localV C x c ≤ localV C x d :=
   conj_mono (lib_mono x (conj_mono le_rfl h)) le_rfl
