@@ -23,6 +23,7 @@ import RGAlgebraTest.CoupledRefFrame
 import RGAlgebraTest.CoupledVCGen
 import RGAlgebraTest.RouteBridge
 import RGAlgebraTest.Notation
+import RGAlgebraTest.BigPar
 import RGAlgebraTest.DataReifEnvSim
 import RGAlgebraTest.LibStages
 import RGAlgebraTest.Labels

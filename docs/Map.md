@@ -59,6 +59,8 @@ are theorems.
 | `ImmediateAborts` (`ImmAbort.lean`) | `c ⋒ ⊥` has no boundary: where a command aborts at once is a set of states | `Obs/ImmAbort.lean` |
 | `TwoThreadAlgebra`, `ParSpan`, `ParSpanLaws` (`ParSpan.lean`) | `∥` as a span over two threads, so constraints split between the threads; theorems of `Labelled` (`Presheaf/LabelSpan.lean`). `TwoThreads C α` bundles the three for statements, with no further law | `Obs/ParSpan.lean` |
 | `ConjAlgebra`, `Labelled`, `LabelledSteps` (`Presheaf/Labels.lean`, `Presheaf/LabelSteps.lean`) | commands over label types, relabelled along maps of labels; `∥` defined as the span over two threads' labels, and every law of `∥` derived (`Labelled.rga`, `Labelled.syncSteps`) | `Obs/Labels.lean` |
+| `WeakComplete` (`WeakMeet.lean`) | every set of commands has a weak meet, a greatest lower bound in the order `⋒` is the meet of, monotone in `≤` | `Obs/WeakMeet.lean` (prefixes linear and well-founded) |
+| `LabelledComplete` (`Presheaf/LabelFamily.lean`) | pulling back along a map of labels onto preserves weak meets of sets | `Obs/WeakMeet.lean` |
 | `Spatial` (`Spatial.lean`) | a separating conjunction of commands | `Obs/Spatial.lean` |
 | `Presheaf` (`Presheaf/Basic.lean`) | pulling back and pushing forward along maps of states | `Obs/Presheaf.lean` |
 | `Liberation`, `LiberationJunction` (`Liberation.lean`) | making a variable arbitrary, Meinicke and Hayes's laws, and the junction law | `Obs/LibRuns.lean` |
@@ -69,6 +71,15 @@ push forward: `∥` over the labels of two threads (`Labelled.par`), `⋒` over 
 separation over a split of states, and septraction, coimplication and liberation over states
 (`Presheaf/Sept.lean`: `conv`, `sept`, `coimp`, `lib`, `cyl_eq_lib`). The showcase's S12 sets them
 side by side.
+
+**Families of threads** (`WeakMeet.lean`, `Presheaf/LabelFamily.lean`). `⋒` is the meet of
+the weak order, `x ⋒ c = x`, which is stated with `⋒` alone. `WeakComplete` asks every set to
+have a greatest lower bound there, its weak meet `sConj`, and adds no operator. With it the span
+of `∥` works for any family of threads, finite or not (`Labelled.bigPar`), over the labels
+`Option I`: over `Bool` it is `∥`, over one thread the thread, one thread aborting aborts it, and
+with `LabelledComplete` the threads of `I ⊕ J` are those of `I` beside those of `J`
+(`bigPar_sum`). Runs have both laws (`Obs/WeakMeet.lean`). For finitely many threads in the
+rely-guarantee algebra, `parBig` folds `∥`.
 
 ## Tactics by goal
 
@@ -144,6 +155,7 @@ explicit environments, it is the coupled steps of both environments (`lift_envCp
 ## Open
 
 - Recursion under `∥`, and fairness.
+- For families of threads: the rely-guarantee rule, and what no threads are.
 - Splits that change during a run (`⊛`).
 - Backward simulation, and history ghosts beyond the start.
 - Couplings as separation-logic assertions.

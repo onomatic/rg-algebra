@@ -15,6 +15,8 @@ import Obs.LibLens
 import Obs.LibRuns
 import Obs.LibStages
 import Obs.Labels
+import Obs.SConj
+import Obs.WeakMeet
 import Obs.Tests
 import Obs.Steps
 import Obs.Sync
