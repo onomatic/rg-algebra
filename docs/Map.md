@@ -78,7 +78,11 @@ have a greatest lower bound there, its weak meet `sConj`, and adds no operator. 
 of `∥` works for any family of threads, finite or not (`Labelled.bigPar`), over the labels
 `Option I`: over `Bool` it is `∥`, over one thread the thread, one thread aborting aborts it, and
 with `LabelledComplete` the threads of `I ⊕ J` are those of `I` beside those of `J`
-(`bigPar_sum`). Runs have both laws (`Obs/WeakMeet.lean`). For finitely many threads in the
+(`bigPar_sum`). Renaming the threads changes nothing (`bigPar_equiv`). Replication,
+infinitely many copies of a thread (`Labelled.rep`), is the recursive `∥` that recursion cannot
+give: `X = c ∥ X` is unguarded, its greatest fixed point is abort and its least has no
+behaviours for `c` that cannot abort, but `rep c = c ∥ rep c` (`rep_unfold`). Runs have both
+laws (`Obs/WeakMeet.lean`). For finitely many threads in the
 rely-guarantee algebra, `parBig` folds `∥`.
 
 ## Tactics by goal

@@ -12,22 +12,30 @@ merge forgets which thread acted (`ThreadI.merge`):
     ∥ i, c i = merge_! (sConj {(view i)* (c i) | i})          (`Labelled.bigPar`).
 
 It is `∥` for two threads (`bigPar_pair`), the thread for one (`bigPar_unique`), monotone
-(`bigPar_mono`), and aborts when one thread does (`bigPar_top`). Grouping the threads in two
+(`bigPar_mono`), aborts when one thread does (`bigPar_top`), and renaming the threads changes
+nothing (`bigPar_equiv`). Grouping the threads in two
 (`bigPar_sum`) needs one more law: pulling back along a map of labels onto preserves weak meets
 of any set (`LabelledComplete`), as it does `⋒` (`Labelled.pull_conj`). The proof is that of
 associativity from three threads: Beck–Chevalley through the labels of one group and one
 other thread, `Option (I ⊕ Unit)`, then through those of both groups, and Frobenius at each.
+
+Replication, infinitely many copies of a thread (`Labelled.rep`), is recursive `∥` that
+recursion cannot define: `X = c ∥ X` is unguarded, so its greatest fixed point is abort
+(`abort_par`), and its least has no behaviours when `c` cannot abort. Over `ℕ`, grouping one
+copy apart gives the fixed point wanted (`rep_unfold`).
 
 ## Main definitions
 
 * `ThreadI.view`, `ThreadI.merge` : each thread's view of a family's labels, and the merge.
 * `LabelledComplete K` : pulling back along maps onto preserves weak meets.
 * `Labelled.bigPar I c` : parallel composition of the family `c`.
+* `Labelled.rep c` : infinitely many copies of `c` in parallel.
 
 ## Main results
 
-* `bigPar_pair`, `bigPar_unique`, `bigPar_mono`, `bigPar_top`.
+* `bigPar_pair`, `bigPar_unique`, `bigPar_mono`, `bigPar_top`, `bigPar_equiv`.
 * `bigPar_sum` : `∥` over `I ⊕ J` is `∥` over `I` beside `∥` over `J`.
+* `rep_unfold` : `rep c = c ∥ rep c`.
 -/
 
 universe u
@@ -67,6 +75,13 @@ theorem merge_surjective (I : Type) [Nonempty I] : Function.Surjective (merge I)
   · exact ⟨some (Classical.arbitrary I), rfl⟩
   · exact ⟨none, rfl⟩
 
+/-- Renaming the threads does not change what each sees. -/
+theorem view_map {I J : Type} [DecidableEq I] [DecidableEq J] (e : J ≃ I) (j : J)
+    (x : Option J) : view I (e j) (x.map e) = view J j x := by
+  rcases x with _ | k
+  · rfl
+  · simp [view, e.apply_eq_iff_eq]
+
 end ThreadI
 
 namespace Labelled
@@ -85,6 +100,11 @@ theorem push_eq_pull_inv {L L' : Type} {e : L → L'} {f : L' → L} (hfe : ∀ 
 theorem push_pull_inv {L L' : Type} {e : L → L'} {f : L' → L} (hfe : ∀ x, f (e x) = x)
     (hef : ∀ y, e (f y) = y) (c : K L') : push e (pull e c) = c := by
   rw [push_eq_pull_inv hfe hef, ← pull_comp, pull_congr (f := e ∘ f) (g := id) hef, pull_id]
+
+/-- Along a map with an inverse, pulling back along the inverse undoes pulling back. -/
+theorem pull_pull_inv {L L' : Type} {e : L → L'} {f : L' → L} (hef : ∀ y, e (f y) = y)
+    (c : K L') : pull f (pull e c) = c := by
+  rw [← pull_comp, pull_congr (f := e ∘ f) (g := id) hef, pull_id]
 
 variable [∀ L, WeakComplete (K L)]
 
@@ -163,6 +183,32 @@ theorem bigPar_top {I : Type} [DecidableEq I] {c : I → K Thread} {i : I} (hi :
     ⟨i, by dsimp only; rw [hi, pull_top]⟩
   rw [bigPar, sConj_eq_top hmem]
   exact push_top _ (ThreadI.merge_surjective I)
+
+/-- **Renaming the threads changes nothing.** -/
+theorem bigPar_equiv {I J : Type} [DecidableEq I] [DecidableEq J] (e : J ≃ I)
+    (c : I → K Thread) : bigPar J (c ∘ e) = bigPar I c := by
+  have hfe : ∀ x : Option J, (x.map e).map e.symm = x := by rintro (_ | _) <;> simp
+  have hef : ∀ y : Option I, (y.map e.symm).map e = y := by rintro (_ | _) <;> simp
+  have hbij : Function.Bijective (pull (K := K) (Option.map e)) :=
+    Function.bijective_iff_has_inverse.mpr
+      ⟨pull (Option.map e.symm), pull_pull_inv hef, pull_pull_inv hfe⟩
+  have hk : ∀ j, pull (ThreadI.view J j) (c (e j)) =
+      pull (Option.map e) (pull (ThreadI.view I (e j)) (c (e j))) := fun j => by
+    rw [← pull_comp]
+    exact (pull_congr (ThreadI.view_map e j) _).symm
+  have hr : (range fun j => pull (ThreadI.view J j) ((c ∘ e) j)) =
+      pull (Option.map e) '' range fun i => pull (ThreadI.view I i) (c i) := by
+    ext x
+    simp only [mem_range, mem_image, exists_exists_eq_and, Function.comp_apply]
+    constructor
+    · rintro ⟨j, rfl⟩
+      exact ⟨e j, (hk j).symm⟩
+    · rintro ⟨i, rfl⟩
+      exact ⟨e.symm i, by rw [hk, e.apply_symm_apply]⟩
+  rw [bigPar, bigPar, hr, sConj_image hbij (pull_conj _ fun y => ⟨_, hef y⟩),
+    push_congr (f := ThreadI.merge J) (g := ThreadI.merge I ∘ Option.map e)
+      (by rintro (_ | _) <;> rfl),
+    push_comp, push_pull_inv hfe hef]
 
 /-! ### Grouping the threads -/
 
@@ -284,6 +330,22 @@ theorem bigPar_sum [LabelledComplete K] [Nonempty I] [Nonempty J] (c : I ⊕ J �
   exact push_congr (by rintro (_ | _ | _) <;> rfl) _
 
 end Sum
+
+/-! ### Replication -/
+
+/-- **Replication**: infinitely many copies of `c` in parallel. -/
+noncomputable def rep (c : K Thread) : K Thread := bigPar ℕ fun _ => c
+
+theorem rep_mono {c d : K Thread} (h : c ≤ d) : rep c ≤ rep d := bigPar_mono fun _ => h
+
+/-- A copy aborting aborts them all. -/
+theorem rep_top : rep (⊤ : K Thread) = ⊤ := bigPar_top (i := 0) rfl
+
+/-- **Replication unfolds**: one more copy beside it changes nothing. -/
+theorem rep_unfold [LabelledComplete K] (c : K Thread) : rep c = c ∥ rep c := by
+  conv_lhs => rw [rep, ← bigPar_equiv Equiv.natSumPUnitEquivNat]
+  rw [bigPar_sum, par_comm]
+  exact congrArg₂ (· ∥ ·) (bigPar_unique _) rfl
 
 end Labelled
 

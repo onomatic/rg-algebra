@@ -24,7 +24,7 @@ unions into `⋒` (`sConj_union`), and it aborts when a member does (`sConj_eq_t
 
 * `sConj_empty`, `sConj_insert`, `sConj_singleton`, `sConj_pair`, `sConj_union`.
 * `sConj_conj_of_mem`, `conj_sConj_of_forall` : the greatest lower bound.
-* `sConj_range_mono`, `sConj_eq_top`.
+* `sConj_range_mono`, `sConj_eq_top`, `sConj_image`.
 -/
 
 namespace RGAlgebra
@@ -77,6 +77,16 @@ theorem IsWeakGLB.union (hm : IsWeakGLB S m) (hn : IsWeakGLB T n) : IsWeakGLB (S
     · rw [conj_assoc, hn.1 c hc]
   · rw [← conj_assoc, hm.2 x fun c hc => hx c (Or.inl hc), hn.2 x fun c hc => hx c (Or.inr hc)]
 
+/-- A bijection that preserves `⋒` preserves weak meets. -/
+theorem IsWeakGLB.image {D : Type*} [ConjAlgebra D] {φ : C → D} (hφ : Function.Bijective φ)
+    (hc : ∀ a b, φ (a ⋒ b) = φ a ⋒ φ b) (hm : IsWeakGLB S m) : IsWeakGLB (φ '' S) (φ m) := by
+  refine ⟨?_, fun x hx => ?_⟩
+  · rintro _ ⟨c, hcS, rfl⟩
+    rw [← hc, hm.1 c hcS]
+  · obtain ⟨y, rfl⟩ := hφ.2 x
+    have hy : y ⋒ m = y := hm.2 y fun c hcS => hφ.1 (by rw [hc, hx _ ⟨c, hcS, rfl⟩])
+    rw [← hc, hy]
+
 variable [WeakComplete C]
 
 /-- The weak meet of a set of commands: its greatest lower bound in the weak order. -/
@@ -115,6 +125,12 @@ theorem sConj_union (S T : Set C) : sConj (S ∪ T) = sConj S ⋒ sConj T :=
 theorem sConj_range_mono {ι : Type} {a b : ι → C} (h : ∀ i, a i ≤ b i) :
     sConj (range a) ≤ sConj (range b) :=
   WeakComplete.isWeakGLB_mono h (isWeakGLB_sConj _) (isWeakGLB_sConj _)
+
+/-- A bijection that preserves `⋒` preserves weak meets. -/
+theorem sConj_image {D : Type*} [ConjAlgebra D] [WeakComplete D] {φ : C → D}
+    (hφ : Function.Bijective φ) (hc : ∀ a b, φ (a ⋒ b) = φ a ⋒ φ b) (S : Set C) :
+    sConj (φ '' S) = φ (sConj S) :=
+  sConj_eq ((isWeakGLB_sConj S).image hφ hc)
 
 /-- A member aborting aborts the weak meet. -/
 theorem sConj_eq_top (h : (⊤ : C) ∈ S) : sConj S = ⊤ := by

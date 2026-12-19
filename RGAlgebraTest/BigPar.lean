@@ -6,7 +6,7 @@ import Obs
 Commands over runs have weak meets of every set (`RGAlgebra.WeakComplete`) and, over label
 types, pulling back preserves them (`RGAlgebra.LabelledComplete`). So parallel composition of a
 family of threads (`RGAlgebra.Labelled.bigPar`) applies to them: over `Bool` it is the runs
-model's `∥`, and threads in two groups are the groups in parallel.
+model's `∥`, threads in two groups are the groups in parallel, and replication unfolds.
 -/
 
 open Obs RGAlgebra
@@ -36,5 +36,9 @@ example (c : ℕ ⊕ ℕ → K S Thread) :
 /-- One thread of infinitely many aborting aborts them all. -/
 example (c : ℕ → K S Thread) (h : c 7 = ⊤) : Labelled.bigPar (K := K S) ℕ c = ⊤ :=
   Labelled.bigPar_top h
+
+/-- Infinitely many copies of a command: one more beside them changes nothing. -/
+example (c : K S Thread) : Labelled.rep c = Labelled.par c (Labelled.rep c) :=
+  Labelled.rep_unfold c
 
 end RGAlgebraTest.BigPar
