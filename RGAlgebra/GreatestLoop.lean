@@ -170,7 +170,8 @@ instance instReaderT {ρ : Type} : GreatestLoop (ReaderT ρ m) where
     have : Nonempty ρ := ⟨r⟩
     refine le_gloop (readerTBody f r) (fun b => (S b).run r) (fun b => ?_) b
     have h := hS b r
-    have e : (f () b >>= stepThen S) r = readerTBody f r () b >>= stepThen fun b => (S b).run r := by
+    have e : (f () b >>= stepThen S) r
+        = readerTBody f r () b >>= stepThen fun b => (S b).run r := by
       change (f () b >>= stepThen S).run r = _
       rw [ReaderT.run_bind]
       exact bind_congr fun st => by cases st <;> rfl

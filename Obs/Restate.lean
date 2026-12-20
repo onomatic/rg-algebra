@@ -166,7 +166,8 @@ omit [StepObs P] in
 /-- Pulling back along a map of states commutes with iteration. -/
 theorem pull_restate_iter (h : S → S') (hh : Function.Surjective h)
     (c : Cmd (Flagged.fails (P S' L))) :
-    pull (restate (P := P) h hh L) (RGAlgebra.iter c) = RGAlgebra.iter (pull (restate (P := P) h hh L) c) :=
+    pull (restate (P := P) h hh L) (RGAlgebra.iter c)
+      = RGAlgebra.iter (pull (restate (P := P) h hh L) c) :=
   (pullHom (P := P) h id (obj_surjective hh L)).map_iter
     (pullHom_sInf (P := P) h id (obj_surjective hh L)) c
 
@@ -289,7 +290,7 @@ theorem sq_le_of_le {a y : Flagged (P S L)} (h : a ≤ y)
     rintro ⟨p, st⟩ hd hi
     change st = .done at hd
     subst hd
-    exact sq_done_neg (by change tgt p ≠ _; rw [hi]; simp)
+    exact sq_done_neg (by rw [hi]; simp)
   by_cases ha : a.st = .done
   · rcases le_iff.mp h with e | ⟨hs, -⟩ | ⟨hs, hp⟩ | ⟨hs, -, -⟩ | ⟨e, hi⟩
     · subst e
@@ -338,7 +339,7 @@ theorem push_restate_seq_top (h : S → S') (hh : Function.Surjective h)
         obtain ⟨p, st⟩ := a'
         change st = .done at hs
         subst hs
-        rw [sq_done_neg (by change tgt p ≠ _; rw [hi]; simp)]
+        rw [sq_done_neg (by rw [hi]; simp)]
         exact le_of_tgt_none rfl hi
       · rw [sq_of_ne_done hs]
     exact mem_push.mpr ⟨a', ha'', sq_le_of_le haa' hy t⟩

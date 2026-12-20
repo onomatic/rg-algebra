@@ -157,7 +157,8 @@ theorem bind_le_wp_bind_empty [IsEmpty β] {x : C} (m : Comp C β) (f : β → C
   have hdiv : x ⨾ m.div ≤ ⊥ := h.1.trans (by simp [Comp.spec_div])
   have hbind : ∀ d : β → C, x ⨾ (m.div ⊔ ⨆ b, m.ret b ⨾ d b) ≤ ⊥ := fun d => by
     simpa [iSup_of_empty] using hdiv
-  exact ⟨(hbind fun b => (f b).div).trans bot_le, fun c => (hbind fun b => (f b).ret c).trans bot_le⟩
+  exact ⟨(hbind fun b => (f b).div).trans bot_le,
+    fun c => (hbind fun b => (f b).ret c).trans bot_le⟩
 
 noncomputable instance instWPMonad : WPMonad (RGProg C r g) (α → α → Prop) EStack⟨⟩ where
   toWP _ := instWP
@@ -166,7 +167,8 @@ noncomputable instance instWPMonad : WPMonad (RGProg C r g) (α → α → Prop)
     rw [Comp.wp_pure, Comp.spec_ret]
     exact le_sup_of_le_left (rgt_le_embed h)
   bind_le_wp_bind {α' β'} x f Q _ := fun s t h => by
-    change (rgt r g {(s, t)} : C) ≤ Comp.wp (toComp x) (fun a => embed r g (rwp r g (toComp (f a)) Q)) at h
+    change (rgt r g {(s, t)} : C)
+      ≤ Comp.wp (toComp x) (fun a => embed r g (rwp r g (toComp (f a)) Q)) at h
     change (rgt r g {(s, t)} : C) ≤ Comp.wp (toComp x >>= fun a => toComp (f a))
       fun b => embed r g (Q b)
     rcases isEmpty_or_nonempty α' with hα | hα
@@ -260,7 +262,8 @@ noncomputable instance : MonadStateOf α (RGProg C r g) where
     (hg : Set.diagonal α ∪ {x | x.2 = v} ⊆ g) (Q : PUnit → α → α → Prop) :
     ⦃ fun s t => ∀ u, (t, u) ∈ r ○ {y : α × α | y.2 = v} ○ r → Q ⟨⟩ s u ⦄
       (MonadStateOf.set v : RGProg C r g PUnit) ⦃ Q ⦄ :=
-  ⟨fun s t h => (atomic_spec (C := C) (fun _ => ((), v)) hg Q).le_wp s t fun _ u ⟨w, ⟨w', hw, hs⟩, hu⟩ =>
+  ⟨fun s t h => (atomic_spec (C := C) (fun _ => ((), v)) hg Q).le_wp s t
+      fun _ u ⟨w, ⟨w', hw, hs⟩, hu⟩ =>
     h u ⟨w, ⟨w', hw, (Prod.mk.inj hs).2.symm⟩, hu⟩⟩
 
 @[spec] theorem modifyGet_spec [SetRel.IsRefl r] [SetRel.IsTrans r] [Nonempty γ]

@@ -101,6 +101,7 @@ theorem mem_stepsCmd {T : Set (S × L × S)} {x : Flagged (P S L)} :
     · exact (lowerClosure_mono subset_union_right : _ ≤ _) hx
     · exact mem_lowerClosure.mpr ⟨_, Or.inl ⟨(s, l, t), hT, rfl⟩, hx⟩
 
+omit [CompleteSteps P] in
 theorem stepsCmd_iUnion {ι : Type} (T : ι → Set (S × L × S)) :
     stepsCmd (P := P) (⋃ i, T i) = ⨆ i, stepsCmd (T i) := by
   refine Cmd.ext (SetLike.ext fun x => ?_)
@@ -115,6 +116,7 @@ theorem stepsCmd_iUnion {ι : Type} (T : ι → Set (S × L × S)) :
     · exact Or.inl h
     · exact Or.inr ⟨s, l, t, ⟨i, hT⟩, hx⟩
 
+omit [CompleteSteps P] in
 /-- A test before a step restricts where it starts. -/
 theorem test_seq_stepsCmd (p : Set S) (T : Set (S × L × S)) :
     test p ⨾ stepsCmd (P := P) T = stepsCmd {e | e ∈ T ∧ e.1 ∈ p} :=
@@ -129,6 +131,7 @@ theorem test_seq_stepsCmd (p : Set S) (T : Set (S × L × S)) :
       · exact Or.inl h
       · exact Or.inr ⟨Or.inr ⟨s, l, t, hst, hx⟩, (src_of_le_step hx).symm ▸ hp⟩
 
+omit [CompleteSteps P] in
 /-- A test after a step that it establishes changes nothing. -/
 theorem stepsCmd_seq_test (T : Set (S × L × S)) (q : Set S) :
     stepsCmd (P := P) {e | e ∈ T ∧ e.2.2 ∈ q} ⨾ test q = stepsCmd {e | e ∈ T ∧ e.2.2 ∈ q} := by
@@ -188,6 +191,7 @@ theorem pull_rel_test {L' : Type} (g : L → L') (p : Set S) :
       have := (Indexed.rel (P := P S) g).monotone h
       rwa [rel_unit] at this
 
+omit [StepObs P] [CompleteSteps P] in
 theorem push_rel_test {L' : Type} (g : L → L') (p : Set S) :
     push (Indexed.rel (P := P S) g) (test p) = test p := by
   refine le_antisymm ((gc_push_pull _).l_le (pull_rel_test g p).ge) fun x hx => ?_
@@ -214,6 +218,7 @@ theorem rel_tgt_none {L' : Type} (g : L → L') (w : Flagged (P S L)) :
     tgt (Indexed.rel (P := P S) g w).obs = none ↔ tgt w.obs = none :=
   Cmd.tgt_map_none (P := P S) g
 
+omit [StepObs P] [CompleteSteps P] in
 /-- Below a relabelled observation that does not abort is a relabelled observation. -/
 theorem exists_rel_of_le {L' : Type} (g : L → L') {x : Flagged (P S L')} {w : Flagged (P S L)}
     (hw : w ∈ (chaos : Cmd (Flagged.fails (P S L))).carrier)
@@ -231,6 +236,7 @@ theorem exists_rel_of_le {L' : Type} (g : L → L') {x : Flagged (P S L')} {w : 
   · exact hpre (h₂.eq_of_tgt_none (hinf ha) ▸ h₁)
   · exact ⟨⟨w.obs, x.st⟩, Flagged.ext e.symm rfl⟩
 
+omit [StepObs P] [CompleteSteps P] in
 /-- An abort below a relabelled observation that does not abort is infinite. -/
 theorem tgt_none_of_abort_le {L' : Type} (g : L → L') {p : P S L'} {w : Flagged (P S L)}
     (hw : w ∈ (chaos : Cmd (Flagged.fails (P S L))).carrier)
@@ -247,6 +253,7 @@ theorem tgt_none_of_abort_le {L' : Type} (g : L → L') {p : P S L'} {w : Flagge
   · cases hf
   · exact hi
 
+omit [StepObs P] [CompleteSteps P] in
 /-- **Pushing forward along an embedding of labels with a retraction** is pulling back along
 the retraction, among the relabelled observations that do not abort. -/
 theorem push_rel_embed {L' : Type} (g : L → L') (r : L' → L) (hr : ∀ l, r (g l) = l)

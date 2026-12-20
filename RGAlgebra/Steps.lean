@@ -66,7 +66,8 @@ theorem step_seq_test (r : Set (α × α)) (p : Set α) :
   have hstuck : (π {x | x ∈ r ∧ x.2 ∈ pᶜ} : C) ⨾ τ p = π {x | x ∈ r ∧ x.2 ∈ pᶜ} ⨾ ⊥ :=
     calc (π {x | x ∈ r ∧ x.2 ∈ pᶜ} : C) ⨾ τ p
         = (π {x | x ∈ r ∧ x.2 ∈ pᶜ} ⨾ τ pᶜ) ⨾ τ p := by rw [step_test]
-      _ = π {x | x ∈ r ∧ x.2 ∈ pᶜ} ⨾ ⊥ := by rw [SeqAlgebra.seq_assoc, test_seq, compl_inf_self, test_bot]
+      _ = π {x | x ∈ r ∧ x.2 ∈ pᶜ} ⨾ ⊥
+        := by rw [SeqAlgebra.seq_assoc, test_seq, compl_inf_self, test_bot]
   conv_lhs => rw [hr, step_union, seq_sup_left, step_test, hstuck]
 
 /-- A step satisfies every triple its relation justifies. -/

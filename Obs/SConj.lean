@@ -81,7 +81,8 @@ private theorem passes_insert {c : Cmd (Flagged.fails P)} {p : P} (hc : Passes c
   · exact hS d hd
 
 /-- **Weak conjunction of a set is `⋒` folded over it.** -/
-theorem sConj_insert [LinearPrefix P] (c : Cmd (Flagged.fails P)) (S : Set (Cmd (Flagged.fails P))) :
+theorem sConj_insert [LinearPrefix P] (c : Cmd (Flagged.fails P))
+    (S : Set (Cmd (Flagged.fails P))) :
     sConj (insert c S) = c ⋒ sConj S := by
   refine le_antisymm (fun x hx => ?_) fun x hx => ?_
   · rcases mem_sConj.mp hx with ⟨hch, hS⟩ | ⟨p, ⟨hP, d, hd, hab⟩, hxp⟩

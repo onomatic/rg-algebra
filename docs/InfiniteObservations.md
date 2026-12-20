@@ -186,5 +186,8 @@ induction). So `sieve_runs` and `findP_runs` now mean total correctness.
 ### Still open
 
 - **Recursion under `∥`**, as in `X = recv ⨾ (handle ∥ X)`: `Comp` has no general fixpoint, and a
-  lifting lemma like `le_push_of_guarded` for arbitrary guarded functionals is not written.
+  lifting lemma like `le_push_of_guarded` for arbitrary guarded functionals is not written. Two
+  cases without the step before `∥` are built: infinitely many copies of a thread
+  (`Labelled.rep`, `rep c = c ∥ rep c`) and any finite number of them (`parStar`, the least
+  solution of `X = skip ⊔ c ∥ X`); see `docs/Map.md`.
 - **Fairness** is now expressible (commands need not be limit-closed) but nothing uses it.

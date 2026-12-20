@@ -167,4 +167,6 @@ explicit environments, it is the coupled steps of both environments (`lift_envCp
 - Spawning without end (`X = step ⨾ (c ∥ X)`): its infinitary law, and fairness.
 - Splits that change during a run (`⊛`).
 - Backward simulation, and history ghosts beyond the start.
-- Couplings as separation-logic assertions.
+- Threads refining on separate cells. Couplings as separation-logic assertions, simulated locally
+  and combined by ownership, are built (`sep-rg`: `SepRG.SLCoupling`); the parallel rule that
+  would use them, with shared cells under `frameRely`, is not.

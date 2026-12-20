@@ -54,14 +54,15 @@ noncomputable def incC : Comp (K Bytes) Unit := do
 def incA : Unit → K ℕ := fun _ => atspec {p | p.2 = p.1 + 1}
 
 /-- The bytes implement the counter, under the coupling `n = 256·hi + lo`. -/
-theorem inc_refines : DataRef {p : Bytes × ℕ | p.2 = val p.1} (incC : Comp (K Bytes) Unit) incA := by
+theorem inc_refines : DataRef {p : Bytes × ℕ | p.2 = val p.1}
+    (incC : Comp (K Bytes) Unit) incA := by
   refine DataRef.of_graph val ?_
   unfold incC
   rg_vcgen
   intro s
   refine ⟨fun hs y hy y₁ hy₁ y₂ hy₂ y₃ hy₃ y₄ hy₄ y₅ hy₅ => ?_,
     fun hs y hy y₁ hy₁ y₂ hy₂ => ?_⟩ <;>
-  simp only [mem_relPre, Set.mem_diagonal_iff, Set.mem_ofPred_eq] at *
+  simp only [Set.mem_diagonal_iff] at *
   · obtain rfl := val_inj hy
     subst hy₁
     obtain rfl := val_inj hy₂

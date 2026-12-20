@@ -50,7 +50,8 @@ variable {σ : Type} {V : Type*} [Vars σ V]
 
 /-- Pulling back after pushing forward along the rest is cylindrification along it. -/
 theorem cyl_eq_libL (x : V) (c : Cmd (Flagged.fails (P σ Agent))) :
-    Presheaf.cyl (K := fun σ : Type => Cmd (Flagged.fails (P σ Agent))) x c = libL (Vars.lens x) c := by
+    Presheaf.cyl (K := fun σ : Type => Cmd (Flagged.fails (P σ Agent))) x c
+      = libL (Vars.lens x) c := by
   change pullMap (map (rest x) id) (pushMap (map (rest x) id) c) = _
   rw [pushMap_eq_push_restate Quotient.mk_surjective]
   rfl
@@ -59,7 +60,8 @@ theorem nonempty_val [Nonempty σ] (x : V) : Nonempty (Vars.Val (α := σ) x) :=
   ⟨(Vars.lens x).get (Classical.arbitrary σ)⟩
 
 /-- The runs model has the laws liberation along the rests needs. -/
-theorem cylLaws [Nonempty σ] : Presheaf.CylLaws (fun σ : Type => Cmd (Flagged.fails (P σ Agent))) σ V where
+theorem cylLaws [Nonempty σ] :
+    Presheaf.CylLaws (fun σ : Type => Cmd (Flagged.fails (P σ Agent))) σ V where
   push_inf_pull x c d := by
     change pushMap (map (rest x) id) (c ⊓ pullMap (map (rest x) id) d) =
       pushMap (map (rest x) id) c ⊓ d
@@ -77,8 +79,8 @@ theorem cylLaws [Nonempty σ] : Presheaf.CylLaws (fun σ : Type => Cmd (Flagged.
     by_cases hxy : x = y
     · subst hxy
       rfl
-    · haveI := nonempty_val (σ := σ) x
-      haveI := nonempty_val (σ := σ) y
+    · have := nonempty_val (σ := σ) x
+      have := nonempty_val (σ := σ) y
       exact libL_comm (fun s v w => Vars.set_comm hxy s v w) c
 
 /-- Commands over runs, with named variables, have liberation. -/
@@ -94,7 +96,8 @@ theorem lib_eq_libL [Nonempty σ] (x : V) (c : Cmd (Flagged.fails (P σ Agent)))
 coimplication. -/
 theorem lib_eq_sept [Nonempty σ] (x : V) (c : Cmd (Flagged.fails (P σ Agent))) :
     RGAlgebra.Liberation.lib x c =
-      lib (.id _) (.id _) (restOf P Agent (Vars.lens x)) RGAlgebra.RelyGuaranteeAlgebra.chaos c := by
+      lib (.id _) (.id _) (restOf P Agent (Vars.lens x))
+        RGAlgebra.RelyGuaranteeAlgebra.chaos c := by
   rw [lib_eq_libL, libL, lib_unit fun Y => ?_]
   exact RGAlgebra.RelyGuaranteeAlgebra.chaos_conj Y
 

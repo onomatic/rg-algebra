@@ -88,7 +88,8 @@ theorem CoupledRefS.keep (hfc : Function.Surjective fc) (hfa : Function.Surjecti
     pull_guar, pull_guar]
   set x := Presheaf.pull Prod.fst (Presheaf.pull fc c₁)
   -- The concrete side's guarantee joins the simulation's steps.
-  have hI : (guar (relPre Prod.fst Ec) : K (γ × α)) ⋒ RGAlgebra.iter (RGAlgebra.atom G E) = RGAlgebra.iter (RGAlgebra.atom G' E) := by
+  have hI : (guar (relPre Prod.fst Ec) : K (γ × α)) ⋒ RGAlgebra.iter (RGAlgebra.atom G E)
+      = RGAlgebra.iter (RGAlgebra.atom G' E) := by
     rw [guar_eq_iter, iter_atom_conj_iter, atom_conj_atom, Set.univ_inter, Set.inter_comm]
   -- Those steps keep the abstract side to `Ea`.
   have hA : (RGAlgebra.iter (RGAlgebra.atom G' E) : K (γ × α)) =
@@ -96,13 +97,15 @@ theorem CoupledRefS.keep (hfc : Function.Surjective fc) (hfa : Function.Surjecti
     rw [guar_eq_iter, iter_atom_conj_iter, atom_conj_atom, Set.inter_univ,
       Set.inter_eq_left.mpr fun _ hx => (hG hx).2]
   calc ((τ R ⨾ (guar (relPre Prod.fst Ec) ⋒ x)) ⋒ within R) ⋒ RGAlgebra.iter (RGAlgebra.atom G E)
-      ≤ ((guar (relPre Prod.fst Ec) ⋒ (τ R ⨾ x)) ⋒ within R) ⋒ RGAlgebra.iter (RGAlgebra.atom G E) := by
+      ≤ ((guar (relPre Prod.fst Ec) ⋒ (τ R ⨾ x)) ⋒ within R) ⋒ RGAlgebra.iter (RGAlgebra.atom G E)
+        := by
         rw [Tests.test_seq_conj]
         exact conj_mono (conj_mono (conj_mono (test_seq_le _ _) le_rfl) le_rfl) le_rfl
     _ = ((τ R ⨾ x) ⋒ within R) ⋒ RGAlgebra.iter (RGAlgebra.atom G' E) := by
         rw [← hI]
         ac_rfl
-    _ = guar (relPre Prod.snd Ea) ⋒ (((τ R ⨾ x) ⋒ within R) ⋒ RGAlgebra.iter (RGAlgebra.atom G' E)) := by
+    _ = guar (relPre Prod.snd Ea) ⋒ (((τ R ⨾ x) ⋒ within R) ⋒ RGAlgebra.iter (RGAlgebra.atom G' E))
+        := by
         conv_lhs => rw [hA]
         ac_rfl
     _ ≤ _ := conj_mono le_rfl hp

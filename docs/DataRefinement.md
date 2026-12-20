@@ -354,7 +354,7 @@ suits retrieve functions and ghost state, not relational couplings. It rests on 
   map of states, onto or not (`Obs.Cmd.pullMap_par`): `∥` is a span convolution, and the square
   of the state map with the merge has Beck–Chevalley.
 - Conjoining a state invariant distributes into `⨾` and `∥`, from a state of the invariant:
-  derived, not assumed (`RGAlgebra.Invariant`). `SubsetMaps` relates command algebras along
+  derived, not assumed (`Subsystems.test_seq_seq_conj_within_le`). `SubsetMaps` relates command algebras along
   inclusions of subsets, restricting and extending, with the fields of `StateMaps` that make
   sense there. `within R` is the image of every run inside `R`, conjoining with it after a test
   is restricting then extending, and extending splits over `⨾` and `∥` because restricting

@@ -1,8 +1,5 @@
 import RGAlgebra.StdWP
 
-open RGAlgebra SeqAlgebra RelyGuaranteeAlgebra Std.WP
-open scoped SetRel
-
 /-!
 # Lean's `vcgen` on programs under a rely
 
@@ -12,6 +9,9 @@ classes, the loop while others increase the counter, a `while` loop counting dow
 lower the counter, the same written once for any monad and under `StateT`, exceptions through
 `ExceptT`, local state through `StateT`, and two threads in parallel, each proved on its own.
 -/
+
+open RGAlgebra SeqAlgebra RelyGuaranteeAlgebra Std.WP
+open scoped SetRel
 
 set_option experimental.vcgen true
 
@@ -97,7 +97,8 @@ def countDownWith {m : Type → Type} [Monad m] [MonadStateOf ℕ m] : m Unit :=
   while (← get) > 0 do
     modify (· - 1)
 
-example : ⦃ fun s t => s = t ⦄ (countDownWith : RGProg C down down Unit) ⦃ fun _ _ t => t = 0 ⦄ := by
+example : ⦃ fun s t => s = t ⦄
+    (countDownWith : RGProg C down down Unit) ⦃ fun _ _ t => t = 0 ⦄ := by
   vcgen [countDownWith] invariants
     · WhileInvariant.mk fun (exit : Bool) (_ : Unit) (_ t : ℕ) => exit → t = 0
     · Variant.ofMeasure fun (_ : Unit) (_ t : ℕ) => t

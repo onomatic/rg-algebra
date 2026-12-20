@@ -225,6 +225,7 @@ class TwoThreads (C : Type*) (α : outParam Type*) [RelyGuaranteeAlgebra C] [Tes
   [parSpan : ParSpan C α D]
   [parSpanLaws : ParSpanLaws C α D]
 
+attribute [instance_reducible] TwoThreads.twoThreadAlgebra TwoThreads.parSpan
 attribute [instance] TwoThreads.twoThreadAlgebra TwoThreads.parSpan TwoThreads.parSpanLaws
 
 

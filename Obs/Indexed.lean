@@ -245,7 +245,8 @@ theorem tgt_map_none {L L' : Type} (g : L → L') {p : P L} :
 aborting. -/
 theorem mem_pull_fst_skip {z : Flagged (P Agent2)}
     (hz : z ∈ (pull (span P).fst skip).carrier) :
-    ∃ w : Flagged (P Agent), rel soloRight w = z ∧ w ∈ (chaos : Cmd (Flagged.fails (P Agent))).carrier := by
+    ∃ w : Flagged (P Agent), rel soloRight w = z ∧
+      w ∈ (chaos : Cmd (Flagged.fails (P Agent))).carrier := by
   obtain ⟨y, hy, h⟩ :=
     mem_push.mp (show (span P).fst z ∈ (push (rel envOnly) chaos).carrier from hz)
   have hpb := pullback (P := P) (f := Agent2.fst) (g := envOnly) (g' := soloRight)

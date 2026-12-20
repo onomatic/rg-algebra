@@ -506,7 +506,8 @@ theorem relSteps_pe (r s : Set (S × S)) :
   · rintro ⟨⟨a', k, b'⟩, ⟨⟨h₁, hr⟩, h₂, hs⟩, he⟩
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, rfl, rfl⟩ := he
-    cases k <;> simp_all [RGAlgebra.Thread2.fst, RGAlgebra.Thread2.snd, RGAlgebra.Thread2.merge, labelled]
+    cases k <;> simp_all [RGAlgebra.Thread2.fst, RGAlgebra.Thread2.snd,
+        RGAlgebra.Thread2.merge, labelled]
   · rintro ⟨rfl, hr, hs⟩
     exact ⟨(a, .left, b), ⟨⟨rfl, hr⟩, rfl, hs⟩, rfl⟩
 
@@ -518,7 +519,8 @@ theorem relSteps_ee (r s : Set (S × S)) :
   · rintro ⟨⟨a', k, b'⟩, ⟨⟨h₁, hr⟩, h₂, hs⟩, he⟩
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, rfl, rfl⟩ := he
-    cases k <;> simp_all [RGAlgebra.Thread2.fst, RGAlgebra.Thread2.snd, RGAlgebra.Thread2.merge, labelled]
+    cases k <;> simp_all [RGAlgebra.Thread2.fst, RGAlgebra.Thread2.snd,
+        RGAlgebra.Thread2.merge, labelled]
   · rintro ⟨rfl, hr, hs⟩
     exact ⟨(a, .env, b), ⟨⟨rfl, hr⟩, rfl, hs⟩, rfl⟩
 

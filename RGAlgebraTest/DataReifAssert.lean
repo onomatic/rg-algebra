@@ -44,7 +44,8 @@ omit [∀ σ, InfiniteSync (K σ) σ] [∀ σ, Subsystems (K σ) σ] in
 is a step adding one. -/
 theorem loop_coupledRef :
     CoupledRef (cplObs (hiddenLens ℕ) (hiddenLens ℕ) R) (loopC N : K ℕ) (loopA N) := by
-  refine ((CoupledRef.assert_le ?_).seq (CoupledRef.atom (rc := Set.univ) (ra := Set.univ) ?_ fun _ _ => trivial)).iter
+  refine ((CoupledRef.assert_le ?_).seq
+      (CoupledRef.atom (rc := Set.univ) (ra := Set.univ) ?_ fun _ _ => trivial)).iter
   · rintro ⟨c, a⟩ ⟨(hca : c = 2 * a), -⟩ (h : a < N)
     change c < 2 * N
     omega

@@ -245,6 +245,7 @@ def coupledRunS (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α))) (B : 
   τ Q ⨾ iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) G2)
     (relOn (cpl vc va R) ∩ hidFix) ⊔ ε (relOn (cpl vc va R) ∩ hidFix ∩ relPre (cOf vc) B) ⨾ ⊤)
 
+omit [Presheaf K] in
 theorem coupledRun_eq (R : Set (γ × α)) (B : Set (γ × γ)) (Q : Set (U × γ × α)) :
     (coupledRun vc va R B Q : K (U × γ × α)) = coupledRunS vc va R Set.univ B Q := by
   rw [coupledRunS, relPre_univ, Set.inter_univ]
@@ -1225,6 +1226,7 @@ variable {γ α β U : Type} [Nonempty γ] [Nonempty α] {vc : LawfulLens γ U} 
 /-- The coupling of a retrieve function: the abstract state that a concrete one represents. -/
 def graphOf (f : γ → α) : Set (γ × α) := {p | p.2 = f p.1}
 
+omit [Nonempty γ] [Nonempty α] in
 /-- A retrieve function that commutes with changing the observable part agrees on it. -/
 theorem get_retrieve {f : γ → α} (hf : ∀ c u, f (vc.set c u) = va.set (f c) u) (c : γ) :
     va.get (f c) = vc.get c := by
@@ -1239,6 +1241,7 @@ theorem rgt_univ_univ {α' C : Type*} [RelyGuaranteeAlgebra C] [Tests C (Set α'
   change guar Set.univ ⋒ guar Set.univ ⋒ tspec q = _
   rw [h, chaos_conj, chaos_conj]
 
+omit [Nonempty γ] in
 /-- The environment of a block always changes only the observable part. -/
 theorem set_mem_obsOnly (c : γ) (u : U) : (c, vc.set c u) ∈ obsOnly vc := by
   change vc.set c (vc.get (vc.set c u)) = vc.set c u
@@ -1325,7 +1328,8 @@ started.
 Each concrete step is matched by an abstract step to where the run could end, if it can end
 there (`Implements.of_rgt_stepped`, from each start). Stepped specifications compose
 (`rgt_stepped_seq`), as carried relations do (`transport_comp`). -/
-theorem ImplementsC.of_transport_stepped_hidden {β : Type} (R : Set (γ × α)) {ic : Set γ} {ia : Set α} {mc : Comp (K γ) β}
+theorem ImplementsC.of_transport_stepped_hidden {β : Type} (R : Set (γ × α))
+    {ic : Set γ} {ia : Set α} {mc : Comp (K γ) β}
     {rc gc : Set (γ × γ)} {qc : β → Set (γ × γ)} {ra : Set (α × α)} {qa : β → Set (α × α)}
     (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R)
     (hmc : ∀ b, mc.ret b ≤ rgt rc gc (qc b) ⋒ stepped (K γ) γ)

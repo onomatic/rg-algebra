@@ -80,8 +80,8 @@ the head of the program:
   extended) after unfolding the user's definitions under the `run`. These monads are wrappers
   over `Comp`: local state becomes an argument and a component of the result, and an exception a
   result, matched on by the bind. A monad's own operations (`bind`, `pure`, …) are kept as they
-  are, for the `run` lemmas to match. The program is given as it is: unfolding it by hand inlines the transformer's
-  own `bind`, which a `run` lemma may then not match, and the tactic says so;
+  are, for the `run` lemmas to match. The program is given as it is: unfolding it by hand inlines
+  the transformer's own `bind`, which a `run` lemma may then not match, and the tactic says so;
 * computations in a monad interpreted into programs (`RGInterp`), by pushing `interp` through
   `pure` and `bind`;
 * a program specified by a hypothesis `h : ∀ …, m ≤ Comp.spec …`, by that, its parameters fixed
@@ -143,7 +143,7 @@ theorem optionT_run_monadLift {α : Type _} {m n : Type _ → Type _} [Monad m] 
   rfl
 
 /-- An exception under `StateT` is the exception of the monad below, the state kept. -/
-theorem stateT_run_throw {E σ α : Type _} {m : Type _ → Type _} [Monad m] [MonadExceptOf E m]
+theorem stateT_run_throw.{u, v} {E σ α : Type u} {m : Type u → Type v} [Monad m] [MonadExceptOf E m]
     (e : E) (s : σ) :
     (throw e : StateT σ m α).run s = (throw e : m α) >>= fun a => pure (a, s) :=
   rfl
@@ -1359,7 +1359,8 @@ macro "rg_variant" : tactic => do
   intro _ _ hv
   repeat (first
     -- A program in a monad over `Comp`, as under `StateT`: take it down, keeping what is read.
-    | simp only [$unfold:ident, pure_bind, bind_assoc, RGAlgebra.ite_bind, Option.elimM, Option.elim,
+    | simp only [$unfold:ident, pure_bind, bind_assoc, RGAlgebra.ite_bind,
+          Option.elimM, Option.elim,
         getThe, modifyThe, modifyGetThe, MonadStateOf.get, MonadStateOf.set, MonadStateOf.modifyGet]
     | (apply RGAlgebra.Comp.bind_ret_eq_div; intro _)
     | split

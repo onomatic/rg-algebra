@@ -229,8 +229,7 @@ theorem rgSpec_conj_iter_abort_le {r g D E B g' r' b' : Set (α × α)} (hg : g 
        first
          | exact key _ _ hg hr
          | exact keyab _ _ Set.inter_subset_right (Set.inter_subset_right.trans hB) _
-         | exact keyab _ _ Set.inter_subset_left hE _
-         | exact keyab _ _ Set.inter_subset_left (Set.inter_subset_right.trans hB) _)
+         | exact keyab _ _ Set.inter_subset_left hE _)
 
 /-- A rely-guarantee specification absorbs aborting after environment steps that leave its
 rely. -/
@@ -256,7 +255,6 @@ theorem rgSpec_conj_iter_abort_le_rgSpec {r g D E B r' g' : Set (α × α)} (hg 
        first
          | exact atom_seq_le hg _
          | exact env_seq_le Set.inter_subset_right (Set.inter_subset_right.trans hB) _ _
-         | exact env_seq_le Set.inter_subset_left (Set.inter_subset_right.trans hB) _ _
          | (refine env_seq_le Set.inter_subset_left ?_ _ _
             rintro e ⟨he, heE⟩ her
             exact he (hr ⟨her, heE⟩)))

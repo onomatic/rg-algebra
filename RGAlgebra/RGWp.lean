@@ -346,9 +346,9 @@ asserted: where it fails, anything goes. -/
 theorem le_seqL_assert_of_imp {φ : Prop} {m m' : Comp C β}
     (h : φ → m ≤ m') : m ≤ seqL (assert {_s : α | φ}) m' := by
   by_cases hφ : φ
-  · simp only [hφ, Set.setOf_true, assert_univ]
+  · simp only [hφ, Set.ofPred_true, assert_univ]
     exact (h hφ).trans (le_def.mpr ⟨(SeqAlgebra.nil_seq _).ge, fun _ => (SeqAlgebra.nil_seq _).ge⟩)
-  · simp only [hφ, Set.setOf_false, assert_empty]
+  · simp only [hφ, Set.ofPred_false, assert_empty]
     exact le_def.mpr ⟨by change _ ≤ ⊤ ⨾ _; rw [AbortSeq.top_seq]; exact le_top,
       fun _ => by change _ ≤ ⊤ ⨾ _; rw [AbortSeq.top_seq]; exact le_top⟩
 

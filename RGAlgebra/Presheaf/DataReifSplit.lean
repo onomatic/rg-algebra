@@ -296,7 +296,8 @@ def CoupledLift (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α))) (ic :
 /-- **Data refinement from coupled runs.** If the concrete block lifts to coupled runs beside it
 (`CoupledLift`), and those runs are runs of the abstract block (`hint`), the concrete block
 implements the abstract one. -/
-theorem Implements.of_lift [Nonempty γ] [Nonempty α] (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α))) {ic : Set γ}
+theorem Implements.of_lift [Nonempty γ] [Nonempty α] (R : Set (γ × α))
+    (G2 : Set ((γ × α) × (γ × α))) {ic : Set γ}
     {ia : Set α} {mc : K γ} {ma : K α} (hL : CoupledLift vc va R G2 ic ia mc)
     (hint : τ (cpl vc va R ∩ cOf vc ⁻¹' ic ∩ aOf va ⁻¹' ia) ⨾
         (iter (atom (relOn (cpl vc va R) ∩ relPre (pairOf vc va) G2)
@@ -409,7 +410,8 @@ concrete assertion fails, so does the abstract one. -/
 theorem CoupledRef.assert_le {p : Set γ} {q : Set α} (h : ∀ x ∈ R, x.2 ∈ q → x.1 ∈ p) :
     CoupledRef R (RGAlgebra.assert p : K γ) (RGAlgebra.assert q) := by
   refine CoupledRef.of_le ?_
-  rw [pull_assert, pull_assert, RGAlgebra.assert, RGAlgebra.assert, seq_sup_right, ← SeqAlgebra.seq_assoc,
+  rw [pull_assert, pull_assert, RGAlgebra.assert, RGAlgebra.assert,
+      seq_sup_right, ← SeqAlgebra.seq_assoc,
     test_seq, test_seq]
   refine sup_le ?_ (le_sup_of_le_right (seq_mono_left
     (test_mono fun x hx hq => hx.2 (h x hx.1 hq)) _))

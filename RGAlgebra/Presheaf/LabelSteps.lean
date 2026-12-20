@@ -271,7 +271,7 @@ theorem tatom_iSup_env (S : Set (Set (σ × σ))) :
 theorem tatom_test_onThread (g r : Set (σ × σ)) (q : Set σ) :
     (tatom {x | x ∈ g ∧ x.2 ∈ q} {x | x ∈ r ∧ x.2 ∈ q} : K Thread) =
       latom fun l => {x | x ∈ onThread g r l ∧ x.2 ∈ q} := by
-  show latom _ = latom _
+  change latom _ = latom _
   congr 1
   funext t
   cases t <;> rfl
@@ -318,7 +318,7 @@ variable (K) in
   par_env_env r s := by
     change par (tatom ∅ r) (tatom ∅ s) = tatom ∅ (r ∩ s)
     rw [par_tatom]
-    simp only [Set.inter_empty, Set.empty_inter, Set.union_empty, Set.empty_union]
+    simp only [Set.inter_empty, Set.empty_inter, Set.union_empty]
   conj_step_step r s := by
     change ConjAlgebra.conj (tatom r ∅) (tatom s ∅) = tatom (r ∩ s) ∅
     rw [tatom, tatom, latom_conj]

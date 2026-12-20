@@ -22,7 +22,8 @@ follows from the old.
 The first match is in the order `rw` uses. Only that occurrence is rewritten, even where its
 instance occurs again. A pattern's head is matched as written, its arguments up to definitional
 equality: a definition at the head is not unfolded to make a match, so a tag that unfolds to its
-argument, such as a name `y ∷ _` (`SepAlg.Named`), is respected. As with `grw`, the occurrence must not mention bound variables.
+argument, such as a name `y ∷ _` (`SepAlg.Named`), is respected. As with `grw`, the occurrence must
+not mention bound variables.
 -/
 
 namespace RGAlgebra.GrwIn
@@ -116,12 +117,14 @@ def leftover (e : Expr) : MetaM (List MVarId) := do
 
 /-- `grw_in P with T` rewrites the first subterm matching the pattern `P` by the theorem `T`;
 `grw_in P with ← T` uses `T` backwards. See the module documentation. -/
-syntax (name := grwInWith) "grw_in " term " with " ("← ")? term (Lean.Parser.Tactic.location)? : tactic
+syntax (name := grwInWith) "grw_in " term " with " ("← ")? term
+    (Lean.Parser.Tactic.location)? : tactic
 
 /-- `grw_in P => Q` replaces the first subterm matching `P` by `Q`, leaving the inequality that
 needs, in whichever direction its position asks for; `grw_in P => Q by tac` proves it by
 `tac`. See the module documentation. -/
-syntax (name := grwInTo) "grw_in " term " => " term (Lean.Parser.Tactic.location)? (" by " tacticSeq)? : tactic
+syntax (name := grwInTo) "grw_in " term " => " term
+    (Lean.Parser.Tactic.location)? (" by " tacticSeq)? : tactic
 
 /-- The hypothesis of a location `at h`, if any. -/
 def locFVar? (loc : Option (TSyntax ``Lean.Parser.Tactic.location)) :
