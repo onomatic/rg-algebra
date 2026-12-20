@@ -28,8 +28,16 @@ loop's invariant is (`RGProg.parWith`).
 
 A triple from the identity is the rely-guarantee specification (`RGProg.le_spec_of_triple`).
 
-Not yet: `while` loops (Lean's `Loop`, with a variant on the shared state, or partial
-correctness), `Comp.spec` leaves, and data refinement. The rule for `∥` asks that its
+`while` and `repeat` loops are those of programs (`RGProg.instForInLoop`), the greatest solution
+of their unfolding, and `vcgen` takes them by Lean's rule for loops restated for them
+(`RGProg.forIn_loop_spec`): an invariant that says whether the loop is done, and a measure each
+iteration decreases, which may be on the shared state if the rely does not increase it. A loop
+in code written for any monad, or under a transformer such as `StateT`, is Lean's own loop for
+that monad, some solution of its unfolding; over these programs it unfolds
+(`RGProg.instMonadTail`), so Lean's own rule (`Std.WP.Spec.forIn_loop`) takes it, with the same
+annotations.
+
+Not yet: `Comp.spec` leaves, and data refinement. The rule for `∥` asks that its
 postcondition relates something, a side condition `grind` does not close.
 
 ## Main results
@@ -37,6 +45,7 @@ postcondition relates something, a side condition `grind` does not close.
 * `RGProg.instWPMonad` : the interpretation, for `vcgen`.
 * `RGProg.le_spec_of_triple` : a triple is a rely-guarantee specification.
 * `RGProg.atomic_spec`, `RGProg.read_spec`, `RGProg.modify_spec`, ... : the primitives.
+* `RGProg.forIn_loop_spec` : `while` and `repeat` loops, with an invariant and a measure.
 * `RGProg.parWith_spec` : the rely-guarantee rule.
 -/
 
@@ -81,6 +90,17 @@ variable {r g : Set (α × α)} {β γ : Type}
 instance : Monad (RGProg C r g) := inferInstanceAs (Monad (Comp C))
 
 instance : LawfulMonad (RGProg C r g) := inferInstanceAs (LawfulMonad (Comp C))
+
+/-- `while` and `repeat` loops are those of programs (`Comp.forInLoop`), the greatest solution of
+their unfolding, not Lean's own loop for any monad, which is only some solution. -/
+instance (priority := high) instForInLoop : ForIn (RGProg C r g) Lean.Loop Unit :=
+  inferInstanceAs (ForIn (Comp C) Lean.Loop Unit)
+
+/-- Lean's own loops, in code written for any monad, unfold over these programs
+(`Comp.instMonadTail`), so Lean's own rule for them (`Std.WP.Spec.forIn_loop`) applies, under
+transformers such as `StateT` too. -/
+instance instMonadTail : Lean.Order.MonadTail (RGProg C r g) :=
+  inferInstanceAs (Lean.Order.MonadTail (Comp C))
 
 /-- The program. -/
 def toComp (m : RGProg C r g β) : Comp C β := m
@@ -267,6 +287,58 @@ theorem le_spec_of_triple [Nonempty α] {m : RGProg C r g β} {Q : β → α →
     rw [embed_eq_rgt ⟨a, a, rfl⟩]
     exact nil_le_rgt fun _ => rfl
   exact (Comp.le_spec_of_le_wp hdiag hnil).trans (Comp.spec_mono fun b => embed_le_rgt _)
+
+/-! ### `while` and `repeat` loops -/
+
+/-- A `while` or `repeat` loop runs its body, then exits or loops again. -/
+theorem forIn_loop_unfold (l : Lean.Loop) (f : Unit → β → RGProg C r g (ForInStep β)) (b : β) :
+    forIn l b f = f () b >>= fun s => match s with
+      | .done c => pure c
+      | .yield b' => forIn l b' f := by
+  cases l
+  exact Comp.forIn_loop_unfold f b
+
+/-- **A `while` or `repeat` loop**, for `vcgen`: Lean's rule (`Std.WP.Spec.forIn_loop`), with
+an invariant that says whether the loop is done and a measure that each iteration decreases,
+for the loop programs have (`Comp.forInLoop`, the greatest solution of its unfolding). The
+measure may depend on the state: each iteration's postcondition is reached after the
+environment's steps too, so a measure on the shared state must be one the rely does not
+increase. The proof is Lean's for its own loop (`Std.WP.Spec.repeatM`), by well-founded
+induction on the measure, unfolding the loop once at each step. -/
+@[spec] theorem forIn_loop_spec [∀ P : α → α → Prop, Lean.Order.PreservesSup (Lean.Order.meet P)]
+    {l : Lean.Loop} {init : β} {f : Unit → β → RGProg C r g (ForInStep β)}
+    (measure : Variant β (α → α → Prop)) (inv : WhileInvariant β (α → α → Prop))
+    (einv : EStack⟨⟩)
+    (step : ∀ b (mb : measure.γ),
+      Triple (f () b) (Lean.Order.meet (measure.EvalsTo b mb) (inv false b))
+        (fun res => match res with
+          | .yield b' => Lean.Order.meet (measure.EvalsBelow b' mb) (inv false b')
+          | .done b' => inv true b')
+        einv) :
+    Triple (forIn l init f) (inv false init) (fun b => inv true b) einv := by
+  refine Triple.intro <| measure.le_of_total_le init ?_
+  refine Lean.Order.iSup_le _ _ fun minit => ?_
+  suffices key : ∀ n : measure.γ, Acc measure.rel n → ∀ b,
+      Triple (forIn l b f) (Lean.Order.meet (measure.EvalsTo b n) (inv false b))
+        (fun b => inv true b) einv
+    from (key minit (measure.wf.apply minit) init).le_wp
+  intro n hacc
+  induction hacc with
+  | intro n _ ih =>
+    intro b
+    rw [forIn_loop_unfold]
+    refine Triple.bind (f := fun s => match s with
+        | .done c => Pure.pure c
+        | .yield b' => forIn l b' f) (f () b)
+      (fun res => match res with
+        | .yield b' => Lean.Order.meet (measure.EvalsBelow b' n) (inv false b')
+        | .done b' => inv true b') (step b n) ?_
+    rintro (c | b')
+    · exact Triple.pure c Lean.Order.PartialOrder.rel_refl
+    · refine Triple.intro ?_
+      refine Lean.Order.iSup_meet_le fun ma' => ?_
+      rw [Lean.Order.meet_comm (P := measure.EvalsTo b' ma'), Lean.Order.meet_assoc]
+      exact Lean.Order.CompleteLattice.ofProp_meet_le fun hlt => (ih ma' hlt b').le_wp
 
 /-! ### Parallel composition -/
 

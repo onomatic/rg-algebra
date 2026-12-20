@@ -9,6 +9,7 @@ import RGAlgebra.Steps
 import RGAlgebra.Prog
 import RGAlgebra.Comp
 import RGAlgebra.CompLoop
+import RGAlgebra.GreatestLoop
 import RGAlgebra.CompRepeat
 import RGAlgebra.CompPar
 import RGAlgebra.CompRun

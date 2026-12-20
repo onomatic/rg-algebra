@@ -2,6 +2,7 @@ import RGAlgebra.FamilyTriple
 import RGAlgebra.RGSpecAttr
 import RGAlgebra.RGInterp
 import RGAlgebra.Contracts
+import RGAlgebra.GreatestLoop
 
 /-!
 # Generating verification conditions under rely and guarantee
@@ -50,8 +51,7 @@ the head of the program:
 * Lean's `while` and `repeat` (`forIn` over `Lean.Loop`), with a specification family and a
   variant on the accumulator given to the tactic as a pair, `rg_vcgen [(S, v)]`, `S b c` the
   specification of the rest of the loop from `b`, returning `c`. The variant is checked, and each
-  iteration followed by the rest of the loop is normalised and reduced. Lean pins these loops
-  only to some fixed point of their unfolding; with a variant, every fixed point meets the
+  iteration followed by the rest of the loop is normalised and reduced, and the loop meets the
   specification (`Comp.loopForIn_le_spec`). When termination rests on the shared state, the
   variant is given on the state instead, `rg_vcgen [(S, ⟨v⟩)]`: each iteration from where `v` is
   below `k + 1`, followed by the rest of the loop asserted to start below `k`, meets `S`
@@ -63,7 +63,13 @@ the head of the program:
   need not exit is given its partial specification alone, `rg_vcgen [S]` with
   `S b c = rgp r g (R b c)`: each iteration either exits related by `R b c`, or continues,
   taking a step, related so that the rest of the loop then relates by `R b c`
-  (`RGFamily.le_wp_while_partial`);
+  (`RGFamily.le_wp_while_partial`). Under `StateT`, `ReaderT`, `ExceptT` and `OptionT` over
+  `Comp`, stacked or not, the loop is the greatest (`GreatestLoop`), and its `run`s are the loop of
+  programs carrying what the transformers add, so the annotation is over that: the local state
+  beside the loop's value, the value or the exit (`Except ε γ`, `Option γ`), each a case of the
+  iteration. In code written for any monad the loop is Lean's own, only some solution of its
+  unfolding; it is below the greatest (`GreatestLoop.leanLoop_le_gloop`), which the tactic proves
+  in its place, with the same annotations;
 * loops annotated with their specification and variant (`Comp.loopInv`): the variant is checked,
   and each iteration followed by the rest of the loop is reduced in turn. The iteration is first
   split on the loop value if the body matches on it, and normalised (the body unfolded, and
@@ -73,8 +79,9 @@ the head of the program:
   `Comp` by rewriting with the transformers' `run` lemmas (the simp set `rg_unfold`, which may be
   extended) after unfolding the user's definitions under the `run`. These monads are wrappers
   over `Comp`: local state becomes an argument and a component of the result, and an exception a
-  result, matched on by the bind. The program is given as it is: unfolding it by hand inlines
-  the transformer's own `bind`, which no `run` lemma matches, and the tactic says so;
+  result, matched on by the bind. A monad's own operations (`bind`, `pure`, …) are kept as they
+  are, for the `run` lemmas to match. The program is given as it is: unfolding it by hand inlines the transformer's
+  own `bind`, which a `run` lemma may then not match, and the tactic says so;
 * computations in a monad interpreted into programs (`RGInterp`), by pushing `interp` through
   `pure` and `bind`;
 * a program specified by a hypothesis `h : ∀ …, m ≤ Comp.spec …`, by that, its parameters fixed
@@ -128,6 +135,37 @@ open Lean Meta Elab Tactic
 theorem exceptT_run_monadLift {E α : Type _} {m n : Type _ → Type _} [Monad m]
     [MonadLiftT n m] (x : n α) :
     (monadLift x : ExceptT E m α).run = Except.ok <$> (monadLift x : m α) :=
+  rfl
+
+/-- A lift into `OptionT` is the lifted program, its result present. -/
+theorem optionT_run_monadLift {α : Type _} {m n : Type _ → Type _} [Monad m] [MonadLiftT n m]
+    (x : n α) : (monadLift x : OptionT m α).run = (monadLift x : m α) >>= fun a => pure (some a) :=
+  rfl
+
+/-- An exception under `StateT` is the exception of the monad below, the state kept. -/
+theorem stateT_run_throw {E σ α : Type _} {m : Type _ → Type _} [Monad m] [MonadExceptOf E m]
+    (e : E) (s : σ) :
+    (throw e : StateT σ m α).run s = (throw e : m α) >>= fun a => pure (a, s) :=
+  rfl
+
+/-- `StateT`'s own operations, as a transformer stacked above reaches them. -/
+theorem stateT_run_get' {σ : Type _} {m : Type _ → Type _} [Monad m] (s : σ) :
+    (StateT.get : StateT σ m σ).run s = pure (s, s) := rfl
+
+theorem stateT_run_set' {σ : Type _} {m : Type _ → Type _} [Monad m] (v s : σ) :
+    (StateT.set v : StateT σ m PUnit).run s = pure (⟨⟩, v) := rfl
+
+theorem stateT_run_modifyGet' {σ α : Type _} {m : Type _ → Type _} [Monad m] (f : σ → α × σ)
+    (s : σ) : (StateT.modifyGet f : StateT σ m α).run s = pure (f s) := rfl
+
+/-- An exception under `ReaderT` is the exception of the monad below. -/
+theorem readerT_run_throw {E ρ α : Type _} {m : Type _ → Type _} [Monad m] [MonadExceptOf E m]
+    (e : E) (r : ρ) : (throw e : ReaderT ρ m α).run r = (throw e : m α) :=
+  rfl
+
+/-- Reading the environment of `ReaderT`, through its class. -/
+theorem readerT_run_read' {ρ : Type _} {m : Type _ → Type _} [Monad m] (r : ρ) :
+    (read : ReaderT ρ m ρ).run r = pure r :=
   rfl
 
 section RunIte
@@ -195,6 +233,18 @@ theorem forIn_array_eq_toList {α : Type _} {xs : Array α} {f : α → β → m
 
 end ForInList
 
+attribute [rg_unfold] optionT_run_monadLift readerT_run_read' stateT_run_throw readerT_run_throw
+  stateT_run_get' stateT_run_set' stateT_run_modifyGet'
+
+attribute [rg_unfold] GreatestLoop.stateTBody GreatestLoop.withState_done
+  GreatestLoop.withState_yield GreatestLoop.readerTBody GreatestLoop.exceptTBody.eq_def
+  GreatestLoop.exceptStep_error GreatestLoop.exceptStep_done GreatestLoop.exceptStep_yield
+  GreatestLoop.optionTBody.eq_def GreatestLoop.optionStep_none GreatestLoop.optionStep_done
+  GreatestLoop.optionStep_yield GreatestLoop.forIn_stateT GreatestLoop.forIn_readerT
+  GreatestLoop.forIn_exceptT GreatestLoop.forIn_optionT GreatestLoop.stateT_run_gloop
+  GreatestLoop.readerT_run_gloop GreatestLoop.exceptT_run_gloop GreatestLoop.optionT_run_gloop
+  Comp.gloop_eq
+
 attribute [rg_unfold] forIn_rco_eq_toList forIn_rcc_eq_toList forIn_array_eq_toList
   Std.Legacy.Range.forIn_eq_forIn_range'
 
@@ -225,6 +275,16 @@ macro_rules
 theorem mem_ite_iff {σ : Type _} {p : Prop} [Decidable p] {s t : Set σ} {x : σ} :
     x ∈ (if p then s else t) ↔ (p → x ∈ s) ∧ (¬p → x ∈ t) := by
   split <;> simp_all
+
+/-- Membership in a dependent conditional set: a case for each branch. -/
+theorem mem_dite_iff {σ : Type _} {p : Prop} [Decidable p] {s : p → Set σ} {t : ¬p → Set σ}
+    {x : σ} : x ∈ (if h : p then s h else t h) ↔ (∀ h : p, x ∈ s h) ∧ (∀ h : ¬p, x ∈ t h) := by
+  split <;> simp_all
+
+/-- Every result of `ExceptT`: every exception and every value. -/
+theorem forall_except_iff {E α : Type _} {P : Except E α → Prop} :
+    (∀ e, P e) ↔ (∀ x, P (.error x)) ∧ (∀ a, P (.ok a)) :=
+  ⟨fun h => ⟨fun _ => h _, fun _ => h _⟩, fun h e => by cases e <;> simp_all⟩
 
 namespace RGVCGen
 
@@ -309,7 +369,11 @@ def setProgram (g : MVarId) (prog : Expr) : MetaM MVarId := g.withContext do
 constructor. Definitions of the library itself are its primitives, and are left. -/
 def unfoldProgram? (prog : Expr) : MetaM (Option Expr) := do
   let some c := prog.getAppFn.constName? | return none
-  if (`RGAlgebra).isPrefixOf c then return none
+  -- The library's definitions stay, except an iteration of a loop under a transformer, which
+  -- may match on the value it carries.
+  let loopBody := [``GreatestLoop.stateTBody, ``GreatestLoop.readerTBody,
+    ``GreatestLoop.exceptTBody, ``GreatestLoop.optionTBody].contains c
+  if (`RGAlgebra).isPrefixOf c && !loopBody then return none
   if (← isMatcher c) then return none
   if transformerRuns.contains c || c == ``MonadLift.monadLift || c == ``Functor.map then
     return none
@@ -324,9 +388,20 @@ def unfoldRun? (g : MVarId) (prog : Expr) : TacticM (Option MVarId) := g.withCon
   let mut lemmas : Array (TSyntax ``Lean.Parser.Tactic.simpLemma) :=
     #[← `(Lean.Parser.Tactic.simpLemma| rg_unfold)]
   if prog.getAppFn.constName?.any transformerRuns.contains then
-    for a in prog.getAppArgs do
+    -- Under each `run`, through the `run`s of transformers stacked below it.
+    let mut todo := prog.getAppArgs.toList
+    while !todo.isEmpty do
+      let a := todo.head!
+      todo := todo.tail!
       let some c := a.getAppFn.constName? | continue
-      if (`RGAlgebra).isPrefixOf c || transformerRuns.contains c then continue
+      if transformerRuns.contains c then
+        todo := todo ++ a.getAppArgs.toList
+        continue
+      if (`RGAlgebra).isPrefixOf c then continue
+      -- A monad's own operations, and branching, stay: the `run` lemmas match them.
+      if [``Bind.bind, ``Pure.pure, ``Functor.map, ``Seq.seq, ``SeqLeft.seqLeft,
+        ``SeqRight.seqRight, ``ite, ``dite].contains c then continue
+      if ← isMatcher c then continue
       if (← getEnv).find? c |>.any (·.isDefinition) then
         lemmas := lemmas.push (← `(Lean.Parser.Tactic.simpLemma| $(mkIdent c):ident))
   let saved ← saveState
@@ -343,6 +418,74 @@ def unfoldRun? (g : MVarId) (prog : Expr) : TacticM (Option MVarId) := g.withCon
       if prog' == prog then return none
       return some g') | saved.restore; return none
   return some g'
+
+/-- `ExceptT.run` and `OptionT.run` are the identity, so `simp` sees through them, and a
+conditional below one whose type is written unfolded, `m (Except ε α)`, as a transformer stacked
+above may leave it, is not rewritten by their `run` lemmas. Push the `run` into the branches
+directly: the program is definitionally the same. -/
+def pushRunIntoBranches? (g : MVarId) (prog : Expr) : MetaM (Option MVarId) := g.withContext do
+  unless prog.isAppOf ``ExceptT.run || prog.isAppOf ``OptionT.run do return none
+  let some x := prog.getAppArgs.back? | return none
+  let run (e : Expr) : Expr := mkAppN prog.getAppFn (prog.getAppArgs.pop.push e)
+  let x := x.headBeta
+  if x.isAppOfArity ``ite 5 then
+    let args := x.getAppArgs
+    let prog' ← mkAppOptM ``ite #[none, args[1]!, args[2]!, run args[3]!, run args[4]!]
+    return some (← setProgram g prog')
+  if x.isAppOfArity ``dite 5 then
+    let args := x.getAppArgs
+    let branch (b : Expr) : MetaM Expr := do
+      lambdaTelescope b fun hs body => do mkLambdaFVars hs (run body)
+    let prog' ← mkAppOptM ``dite
+      #[none, args[1]!, args[2]!, ← branch args[3]!, ← branch args[4]!]
+    return some (← setProgram g prog')
+  return none
+
+/-- Lean's own loop, from code written for any monad, under any stack of `StateT`, `ReaderT`,
+`ExceptT` and `OptionT` over `Comp`: replace it by the greatest loop, which is above it
+(`GreatestLoop.leanLoop_le_gloop`), the order of the stack being pointwise in its states, then
+take the `run`s down (`rg_unfold`). The goal left, if the program is such a loop. -/
+def leanLoopToGreatest? (g : MVarId) (prog : Expr) : TacticM (Option MVarId) := g.withContext do
+  -- Peel the `run`s, keeping the states and environments they are given, outermost first.
+  let mut cur := prog
+  let mut args : Array Expr := #[]
+  repeat
+    let as := cur.getAppArgs
+    match cur.getAppFn.constName? with
+    | some ``StateT.run | some ``ReaderT.run =>
+      if as.size != 5 then break
+      args := args.push as[4]!
+      cur := as[3]!
+    | some ``ExceptT.run =>
+      if as.size != 4 then break
+      cur := as[3]!
+    | some ``OptionT.run =>
+      if as.size != 3 then break
+      cur := as[2]!
+    | _ => break
+  unless cur.isAppOfArity ``ForIn.forIn 8 do return none
+  let fa := cur.getAppArgs
+  unless fa[3]!.isAppOf ``Lean.instForInLoopUnitOfMonad do return none
+  let some r ← observing? do
+      let h ← mkAppM ``GreatestLoop.leanLoop_le_gloop #[fa[5]!, fa[6]!, fa[7]!]
+      let G ← mkAppM ``GreatestLoop.gloop #[fa[6]!, fa[7]!]
+      let prog' := prog.replace fun e => if e == cur then some G else none
+      let ty ← mkAppM ``LE.le #[prog, prog']
+      let hP := mkAppN h args.reverse
+      unless ← isDefEq (← inferType hP) ty do failure
+      let [g'] ← g.apply (← mkAppM ``Comp.le_wp_of_prog_le #[← mkExpectedTypeHint hP ty])
+        | failure
+      return g'
+    | return none
+  let saved ← saveState
+  setGoals [r]
+  try
+    evalTactic (← `(tactic| simp only [rg_unfold]))
+    let [g'] ← getGoals | saved.restore; return none
+    return some g'
+  catch _ =>
+    saved.restore
+    return none
 
 /-- Split on a loop value that the body matches on: in a goal `f b >>= k ≤ spec P` where `f b`
 unfolds to a `match` on the variable `b`. -/
@@ -946,6 +1089,9 @@ partial def ruleCore (ctx : Ctx) (g : MVarId) (prog : Expr) : TacticM (List MVar
       let some coll := prog.getAppArgs[1]? | return none
       return some (← whnfR coll)
     if collTy.any (·.isConstOf ``Lean.Loop) then
+      -- Lean's own loop, from code written for any monad: by the loop of programs.
+      if let some g' ← leanLoopToGreatest? g prog then
+        if let some prog' ← program? g' then return ← ruleCore ctx g' prog'
       return ← loopForInRule ctx g
     unless collTy.any (·.isAppOfArity ``List 1) do
       if let some g' ← unfoldRun? g prog then
@@ -999,7 +1145,12 @@ partial def ruleCore (ctx : Ctx) (g : MVarId) (prog : Expr) : TacticM (List MVar
   | some c =>
     -- A program in a monad over `Comp`: take it down to `Comp`.
     let lifted := transformerRuns.contains c || c == ``MonadLift.monadLift || c == ``Functor.map
+    -- Lean's own loop under transformers: by the greatest loop, carrying what they add.
+    if let some g' ← leanLoopToGreatest? g prog then
+      if let some prog' ← program? g' then return ← ruleCore ctx g' prog'
     if lifted then
+      if let some g' ← pushRunIntoBranches? g prog then
+        if let some prog' ← program? g' then return ← ruleCore ctx g' prog'
       if let some g' ← unfoldRun? g prog then
         if let some prog' ← program? g' then return ← ruleCore ctx g' prog'
     -- A named program with a registered specification: use the specification.
@@ -1165,8 +1316,15 @@ partial def loopForInWith (ctx : Ctx) (g : MVarId) (inv : Term) (state : Bool) :
   let [hdec, hstep, h] := left | return some left
   hdec.setTag `variant
   let name ← hstep.withContext do return (← getLCtx).getUnusedName `b
-  let (_, hstep) ← hstep.intro name
-  let steps ← normalizeIteration hstep none
+  let (b, hstep) ← hstep.intro name
+  -- A loop under `ExceptT` or `OptionT` carries the value or the exit: a case for each.
+  let carries ← hstep.withContext do
+    return ((← instantiateMVars (← hstep.getType)).find? fun e =>
+      e.isAppOf ``GreatestLoop.exceptTBody || e.isAppOf ``GreatestLoop.optionTBody).isSome
+  let hsteps ← if carries then
+      pure ((← hstep.cases b).toList.map (·.mvarId))
+    else pure [hstep]
+  let steps := (← hsteps.mapM (normalizeIteration · none)).flatten
   let r ← steps.mapM (vcgenGoal ctx · `step)
   return some ([hdec] ++ r.flatten ++ (← wpCore ctx h))
 
@@ -1194,9 +1352,15 @@ elab "rg_wp" : tactic => do
 each iteration continues only with a smaller value. Goes through binds, splits conditionals and
 matches, and at each `pure` shows the value differs, by injectivity of the constructors and
 arithmetic. -/
-macro "rg_variant" : tactic => `(tactic| (
+macro "rg_variant" : tactic => do
+  -- The simp set by its own name, not a hygienic one.
+  let unfold := Lean.mkIdent `rg_unfold
+  `(tactic| (
   intro _ _ hv
   repeat (first
+    -- A program in a monad over `Comp`, as under `StateT`: take it down, keeping what is read.
+    | simp only [$unfold:ident, pure_bind, bind_assoc, RGAlgebra.ite_bind, Option.elimM, Option.elim,
+        getThe, modifyThe, modifyGetThe, MonadStateOf.get, MonadStateOf.set, MonadStateOf.modifyGet]
     | (apply RGAlgebra.Comp.bind_ret_eq_div; intro _)
     | split
     | (apply RGAlgebra.Comp.pure_ret_of_ne; intro e; cases e <;>
@@ -1273,7 +1437,8 @@ syntax (name := rgVcgen) "rg_vcgen" (" [" term,* "]")? (" with " tacticSeq)? : t
         Set.mem_ofPred_eq, Sum.elim_inl, Sum.elim_inr, implies_true, forall_const, true_and,
         and_true, Set.mem_univ, Bool.false_eq_true, false_implies, Set.ofPred_true,
         Set.mem_ite_univ_left, Set.mem_ite_univ_right, Set.mem_ite_empty_left,
-        Set.mem_ite_empty_right, mem_ite_iff, imp_self, Set.union_univ, Set.univ_union,
+        Set.mem_ite_empty_right, mem_ite_iff, mem_dite_iff, forall_except_iff,
+        imp_self, Set.union_univ, Set.univ_union,
         relRTC_univ, Set.univ_inter,
         Set.inter_univ, Set.mem_inter_iff, Set.mem_iInter, rg_vc]))
     out := out ++ (← getGoals)

@@ -15,7 +15,8 @@ guarantee (`rgp_par_rgp_le`, `waitBoth`), and a thread that steps makes the comp
 
 The same proofs by `rg_vcgen`: a `while` loop is given its partial specification without a
 variant, and the tactic checks that each iteration that continues steps. One that does not is
-left as a condition `False`, named `progress` (`spin`).
+left as a condition `False`, named `progress` (`spin`). The same loop written once for any monad
+(`waitWith`) has Lean's own loop, and the same proof goes through.
 -/
 
 open RGAlgebra SeqAlgebra SeqTests RelyGuaranteeAlgebra
@@ -62,6 +63,22 @@ example (flag : σ → Bool) (r : Set (σ × σ)) [SetRel.IsRefl r] [SetRel.IsTr
     Comp.RGPTriple r (Set.diagonal σ) Set.univ (waitFlag flag : Comp C Unit)
       fun _ => {s | flag s = true} := by
   unfold waitFlag
+  rg_vcgen [fun _ _ => rgp r (Set.diagonal σ) {x | flag x.2 = true}] with simp_all
+
+/-- The same loop, written once for any monad: its `while` is Lean's own loop, some solution of
+its unfolding, not the loop of programs. -/
+def waitWith {m : Type → Type} [Monad m] (check : m Bool) (pause : m Unit) : m Unit := do
+  while !(← check) do
+    pause
+
+/-- `rg_vcgen` proves it the same way, through the loop of programs, which is above it
+(`GreatestLoop.leanLoop_le_gloop`). -/
+example {C : Type} [RelyGuaranteeAlgebra C] [Tests C (Set σ)] [SyncSteps C σ] (flag : σ → Bool)
+    (r : Set (σ × σ)) [SetRel.IsRefl r] [SetRel.IsTrans r] :
+    Comp.RGPTriple r (Set.diagonal σ) Set.univ
+      (waitWith (Comp.read flag) (Comp.pstep (Set.diagonal σ)) : Comp C Unit)
+      fun _ => {s | flag s = true} := by
+  unfold waitWith
   rg_vcgen [fun _ _ => rgp r (Set.diagonal σ) {x | flag x.2 = true}] with simp_all
 
 /-- Spinning without a pause: an iteration that continues does not step. -/

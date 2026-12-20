@@ -38,8 +38,11 @@ The value carried between iterations is an index, not part of the state. So the 
   absorbs itself, includes stopping, and bounds each iteration, such as `terminate`.
 
 Lean's `while` and `repeat` over programs are these loops (`Comp.instForInLoop`, with
-`Comp.forIn_loop_unfold`): the greatest solution of their unfolding, where Lean's own definition,
-for any monad, is only some solution, chosen without saying which.
+`Comp.forIn_loop_unfold`): the greatest solution of their unfolding (`Comp.le_loop`), where
+Lean's own definition, for any monad, is only some solution, chosen without saying which. Code
+written for any monad has Lean's own loops built in; over programs they unfold
+(`Comp.instMonadTail`), so they are below the loops of programs (`Comp.leanLoop_le`), and meet
+whatever those meet. Loops under transformers are in `RGAlgebra.GreatestLoop`.
 
 A map of command algebras carries matrices along it, row by row (`Comp.KEnd.mapHom`), so
 carrying a loop along it gives at most the loop of the carried body (`Comp.map_loop_le`,
@@ -413,6 +416,32 @@ theorem loop_unfold (b : β) : loop f b = f b >>= Sum.elim (loop f) pure := by
     rw [iter_body_inr]
     exact pure_bind _ _
 
+/-- **Coinduction**: a family that one iteration, followed by the family or exiting, allows is
+below the loop, the greatest solution of its unfolding. -/
+theorem le_loop {S : β → Comp C γ} (hS : ∀ b, S b ≤ f b >>= Sum.elim S pure) (b : β) :
+    S b ≤ loop f b := by
+  let inr' : γ → Comp C (β ⊕ γ) := fun g => pure (.inr g)
+  let X : KEnd C (β ⊕ γ) := Sum.elim (fun b => S b >>= inr') inr'
+  have hX : X ≤ iter (body f) := le_iter (KEnd.le_iff.mpr fun r => ?_)
+  · calc S b = (S b >>= inr') >>= exits := by
+          rw [bind_assoc]
+          simp only [inr', pure_bind]
+          exact (bind_pure _).symm
+      _ ≤ iter (body f) (.inl b) >>= exits := bind_mono (KEnd.le_iff.mp hX (.inl b)) fun _ => le_rfl
+  cases r with
+  | inl b =>
+    change S b >>= inr' ≤ pure (.inl b) ⊔ (f b >>= X)
+    refine le_sup_of_le_right ((bind_mono (hS b) fun _ => le_rfl).trans_eq ?_)
+    rw [bind_assoc]
+    congr 1
+    funext r
+    cases r with
+    | inl b' => rfl
+    | inr g => exact pure_bind _ _
+  | inr g =>
+    change inr' g ≤ pure (.inr g) ⊔ ((⊥ : Comp C (β ⊕ γ)) >>= X)
+    exact le_sup_left
+
 /-- Exiting from the first iteration is a run of the loop. -/
 theorem exit_le_loop (b : β) (g : γ) : (f b).ret (.inr g) ≤ (loop f b).ret g := by
   rw [loop_unfold f b, bind_ret, iSup_sum]
@@ -588,6 +617,38 @@ theorem forIn_loop_mono {f f' : Unit → γ → Comp C (ForInStep γ)} (h : ∀ 
   exact loop_mono (fun b => bind_mono (h () b) fun _ => le_rfl) b
 
 end LeanLoop
+
+/-! ### Lean's own loop, for any monad -/
+
+section LeanOwnLoop
+
+/-- Programs ordered by refinement, for Lean's order theory: every set of them has a join. -/
+instance instCCPO : Lean.Order.CCPO (Comp C β) where
+  rel := (· ≤ ·)
+  rel_refl := le_rfl
+  rel_trans := le_trans
+  rel_antisymm := le_antisymm
+  has_csup {c} _ := ⟨sSup {x | c x}, fun _ => ⟨fun h _ hz => (le_sSup hz).trans h, sSup_le⟩⟩
+
+/-- So Lean's own loop, for any monad, unfolds over programs (`Lean.Loop.forIn_eq_of_monadTail`):
+bind is monotone in what follows. -/
+instance instMonadTail : Lean.Order.MonadTail (Comp C) where
+  instCCPO _ _ := instCCPO
+  bind_mono_right h := bind_mono le_rfl h
+
+/-- **Lean's own loop is below the loop of programs**: it is some solution of the unfolding,
+and the loop of programs is the greatest. So code written for any monad, whose `while` and
+`repeat` loops are Lean's own, refines the same code with the loops of programs, and whatever
+that meets, it meets. -/
+theorem leanLoop_le (l : Lean.Loop) (b : γ) (f : Unit → γ → Comp C (ForInStep γ)) :
+    Lean.Loop.forIn l b f ≤ forIn Lean.Loop.mk b f := by
+  rw [forIn_loop_eq]
+  refine le_loop (loopBody f) (S := fun b => Lean.Loop.forIn l b f) (fun b => ?_) b
+  rw [Lean.Loop.forIn_eq_of_monadTail, loopBody, bind_assoc]
+  refine le_of_eq (congrArg _ (funext fun s => ?_))
+  cases s <;> (rw [pure_bind]; rfl)
+
+end LeanOwnLoop
 
 /-! ### Carrying loops along maps of command algebras -/
 

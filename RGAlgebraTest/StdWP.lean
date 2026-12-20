@@ -8,8 +8,9 @@ open scoped SetRel
 
 The programs of `rg_vcgen`'s showcase, proved by Lean's own `vcgen` through the interpretation
 of `RGAlgebra.StdWP`: straight-line code and a `for` loop written once against Lean's state
-classes, the loop while others increase the counter, exceptions through `ExceptT`, local state
-through `StateT`, and two threads in parallel, each proved on its own.
+classes, the loop while others increase the counter, a `while` loop counting down while others
+lower the counter, the same written once for any monad and under `StateT`, exceptions through
+`ExceptT`, local state through `StateT`, and two threads in parallel, each proved on its own.
 -/
 
 set_option experimental.vcgen true
@@ -67,6 +68,53 @@ example (k : ℕ) : ⦃ fun s t => s = t ⦄ (addTwos k : RGProg C up up Unit)
     ⦃ fun _ s t => s + 2 * k ≤ t ⦄ := by
   vcgen [addTwos] invariants
     · fun pref _ _ s t => s + 2 * pref.length ≤ t
+  all_goals grind
+
+/-- The counter only goes down. -/
+def down : Set (ℕ × ℕ) := {x | x.2 ≤ x.1}
+
+@[grind =] theorem mem_down {x : ℕ × ℕ} : x ∈ down ↔ x.2 ≤ x.1 := Iff.rfl
+
+instance : SetRel.IsRefl down := ⟨fun a => le_refl a⟩
+instance : SetRel.IsTrans down := ⟨fun a b c (h₁ : b ≤ a) (h₂ : c ≤ b) => h₂.trans h₁⟩
+
+/-- Count the counter down to zero, while others may lower it too. -/
+noncomputable def countDown : RGProg C down down Unit := do
+  while (← get) > 0 do
+    modify (· - 1)
+
+/-- A `while` loop: its measure is the counter, which the environment does not increase; once
+done, the counter is zero, and stays so. -/
+example : ⦃ fun s t => s = t ⦄ (countDown : RGProg C down down Unit) ⦃ fun _ _ t => t = 0 ⦄ := by
+  vcgen [countDown] invariants
+    · WhileInvariant.mk fun (exit : Bool) (_ : Unit) (_ t : ℕ) => exit → t = 0
+    · Variant.ofMeasure fun (_ : Unit) (_ t : ℕ) => t
+  all_goals grind
+
+/-- The same countdown, written once for any monad: its `while` is Lean's own loop, and
+`vcgen` takes it by Lean's own rule, as the loop unfolds over programs. -/
+def countDownWith {m : Type → Type} [Monad m] [MonadStateOf ℕ m] : m Unit := do
+  while (← get) > 0 do
+    modify (· - 1)
+
+example : ⦃ fun s t => s = t ⦄ (countDownWith : RGProg C down down Unit) ⦃ fun _ _ t => t = 0 ⦄ := by
+  vcgen [countDownWith] invariants
+    · WhileInvariant.mk fun (exit : Bool) (_ : Unit) (_ t : ℕ) => exit → t = 0
+    · Variant.ofMeasure fun (_ : Unit) (_ t : ℕ) => t
+  all_goals grind
+
+/-- Under `StateT`: the loop is Lean's own for `StateT`, and the countdown also counts its
+iterations in local state, which no rely reaches. -/
+noncomputable def countDownCounting : StateT ℕ (RGProg C down down) Unit := do
+  while (← (get : RGProg C down down ℕ)) > 0 do
+    (modify (· - 1) : RGProg C down down PUnit)
+    modifyThe ℕ (· + 1)
+
+example : ⦃ fun _ s t => s = t ⦄ (countDownCounting : StateT ℕ (RGProg C down down) Unit)
+    ⦃ fun _ _ _ t => t = 0 ⦄ := by
+  vcgen [countDownCounting] invariants
+    · WhileInvariant.mk fun (exit : Bool) (_ : Unit) (_ _ t : ℕ) => exit → t = 0
+    · Variant.ofMeasure fun (_ : Unit) (_ _ t : ℕ) => t
   all_goals grind
 
 def withdraw {m : Type → Type} [Monad m] [MonadStateOf ℕ m] [MonadExceptOf String m]

@@ -196,6 +196,11 @@ theorem le_wp_loopForIn {γ : Type} {f : Unit → γ → Comp C (ForInStep γ)} 
     (h : x ≤ wp (spec (S b)) Q) : x ≤ wp (forIn Lean.Loop.mk b f) Q :=
   le_wp_of_le_spec (loopForIn_le_spec hdec hstep b) h
 
+/-- A precondition for a larger program is one for the program. -/
+theorem le_wp_of_prog_le {γ : Type} {m m' : Comp C γ} (hm : m ≤ m') {x : C} {Q : γ → C}
+    (h : x ≤ wp m' Q) : x ≤ wp m Q :=
+  h.trans (wp_anti hm Q)
+
 /-! ### Loops with a variant on the state -/
 
 /-- A relational specification whose end states lie in `p` ends in `p`. -/

@@ -8,7 +8,8 @@ specification. The guarantees are trivial, so the tactic leaves one verification
 Then a `match` on a value read: the precondition is a case analysis on it. Then a one-state
 triple (`Comp.RGTriple`), whose precondition is a test, programs in `StateT`, `ExceptT` and
 `OptionT` over `Comp`, loops over ranges and arrays, Lean's `while` with variants on the accumulator and
-on the shared state, and with a bound kept as ghost state, `break` and early `return`, with the conditions closed by `rg_vcgen with`.
+on the shared state, and with a bound kept as ghost state, `break` and early `return`, and `while` under
+`StateT`, `ReaderT`, `ExceptT` and `OptionT`, with the conditions closed by `rg_vcgen with`.
 Larger uses are the loops of `Sieve.remAll_le` and `FindP.search_le`, and the parallel
 compositions of `Sieve.sieve_impl` and `FindP.findP_le`.
 -/
@@ -94,32 +95,8 @@ example : (decOrFail.run : Comp C (Option ℕ)) ≤
       {x | (r = none → x.1 = 0 ∧ x.2 = 0) ∧ (∀ k, r = some k → x.1 = k + 1 ∧ x.2 = k)} := by
   rg_vcgen with grind
 
-/--
-error: rg_vcgen: no rule reduces
-  OptionT.run
-    (Comp.bind (monadLift (Comp.read id)) fun __do_lift ↦
-      match __do_lift with
-      | some a =>
-        if a = 0 then
-          Comp.bind failure fun __do_lift ↦
-            match __do_lift with
-            | some a_1 =>
-              Comp.bind (monadLift (Comp.pstep {x | x.2 = x.1 - 1})) fun __do_lift ↦
-                match __do_lift with
-                | some a_2 => pure (a - 1)
-                | none => pure none
-            | none => pure none
-        else
-          Comp.bind (monadLift (Comp.pstep {x | x.2 = x.1 - 1})) fun __do_lift ↦
-            match __do_lift with
-            | some a_1 => pure (a - 1)
-            | none => pure none
-      | none => pure none)
-The program under the `run` has its monad's operations unfolded, so no `run` lemma applies: do not `unfold` it, `rg_vcgen` unfolds your definitions itself.
-Give it a specification (`@[rg_spec]`), or reduce the goal by hand: `refine Comp.le_spec_of_le_wp_rgt ?_ ?_`, then `rg_wp`.
--/
-#guard_msgs in
-/-- Unfolding it by hand first inlines `OptionT`'s `bind`, and the tactic says so. -/
+/-- Unfolding it by hand first inlines `OptionT`'s `bind`, leaving a program of `Comp` that
+binds on the option: the tactic takes that too, the lifts by their `run` lemma. -/
 example : (decOrFail.run : Comp C (Option ℕ)) ≤
     Comp.spec fun r => atspec
       {x | (r = none → x.1 = 0 ∧ x.2 = 0) ∧ (∀ k, r = some k → x.1 = k + 1 ∧ x.2 = k)} := by
@@ -241,3 +218,127 @@ example : 1 + 1 = 2 := by
   rg_vcgen
 
 end Counter
+
+/-! `while` under transformers over `Comp`: under `StateT`, `ReaderT`, `ExceptT` and `OptionT`
+it is the greatest loop (`GreatestLoop`), which is the loop of programs carrying what they add:
+the local state beside the loop's value, the value or the exit. In code written for any monad it
+is Lean's own loop, below the greatest (`GreatestLoop.leanLoop_le_gloop`), which `rg_vcgen`
+proves in its place. Stacked transformers carry all of it. -/
+
+section Transformers
+
+variable {C : Type} [RelyGuaranteeAlgebra C] [Tests C (Set ℕ)] [SyncSteps C ℕ]
+
+/-- Count a local counter down, a shared step each time. -/
+def stepsLocal : StateT ℕ (Comp C) Unit := do
+  while (← get) > 0 do
+    modify (· - 1)
+    (Comp.pstep inc : Comp C Unit)
+
+/-- The loop's value is the local state beside the loop's own (`Unit` here). -/
+example (n : ℕ) : (stepsLocal.run n : Comp C (Unit × ℕ)) ≤
+    Comp.spec fun r => atspec {x | x.2 = x.1 + n ∧ r.2 = 0} := by
+  rg_vcgen [((fun p r => atspec {x | x.2 = x.1 + p.2 ∧ r.2 = 0}), fun p => p.2)] with grind [inc]
+
+/-- The same loop written once for any monad with a counter, given a step. -/
+def countDownWith {m : Type → Type} [Monad m] [MonadStateOf ℕ m] (step : m Unit) : m Unit := do
+  while (← get) > 0 do
+    modify (· - 1)
+    step
+
+example (n : ℕ) :
+    ((countDownWith (m := StateT ℕ (Comp C)) (liftM (Comp.pstep inc : Comp C Unit))).run n :
+      Comp C (Unit × ℕ)) ≤
+      Comp.spec fun r => atspec {x | x.2 = x.1 + n ∧ r.2 = 0} := by
+  rg_vcgen [((fun p r => atspec {x | x.2 = x.1 + p.2 ∧ r.2 = 0}), fun p => p.2)] with grind [inc]
+
+/-- As many shared steps as the environment says. -/
+def stepsRead : ReaderT ℕ (Comp C) Unit := do
+  let mut i := 0
+  while i < (← read) do
+    (Comp.pstep inc : Comp C Unit)
+    i := i + 1
+
+example (n : ℕ) : (stepsRead.run n : Comp C Unit) ≤
+    Comp.spec fun _ => atspec {x | x.2 = x.1 + n} := by
+  rg_vcgen [((fun i _ => atspec {x | x.2 = x.1 + (n - i)}), fun i => n - i)] with grind [inc]
+
+/-- Shared steps up to `k`, but an exception at the third. -/
+def stepsOrThrow (k : ℕ) : ExceptT String (Comp C) Unit := do
+  let mut i := 0
+  while i < k do
+    if i = 3 then throw "three"
+    (Comp.pstep inc : Comp C Unit)
+    i := i + 1
+
+/-- The loop's value is the count or the exception, which exits. -/
+example (k : ℕ) : ((stepsOrThrow k).run : Comp C (Except String Unit)) ≤
+    Comp.spec fun _ => atspec {x | x.2 = x.1 + min k 3} := by
+  rg_vcgen [((fun acc _ => atspec {x | ∀ i, acc = .ok i → i ≤ 3 → x.2 = x.1 + (min k 3 - i)}),
+    fun acc => match acc with | .ok i => k - i | .error _ => 0)] with grind [inc]
+
+/-- Shared steps up to `k`, failing at the third. -/
+def stepsOrFail (k : ℕ) : OptionT (Comp C) Unit := do
+  let mut i := 0
+  while i < k do
+    if i = 3 then failure
+    (Comp.pstep inc : Comp C Unit)
+    i := i + 1
+
+example (k : ℕ) : ((stepsOrFail k).run : Comp C (Option Unit)) ≤
+    Comp.spec fun _ => atspec {x | x.2 = x.1 + min k 3} := by
+  rg_vcgen [((fun acc _ => atspec {x | ∀ i, acc = some i → i ≤ 3 → x.2 = x.1 + (min k 3 - i)}),
+    fun acc => match acc with | some i => k - i | none => 0)] with
+    -- What the loop returns, present or not: a case for each.
+    try simp only [Option.forall]
+    grind [inc]
+
+/-- Transformers stacked: local state over exceptions, over `Comp`. -/
+def onceStateExcept : StateT ℕ (ExceptT String (Comp C)) Unit := do
+  if (← get) = 3 then throw "three"
+  modify (· - 1)
+  (Comp.pstep inc : Comp C Unit)
+
+/-- Each `run` in turn, the definition unfolded under both. -/
+example (n : ℕ) : ((onceStateExcept.run n).run : Comp C (Except String (Unit × ℕ))) ≤
+    Comp.spec fun _ => atspec {x | x.1 ≤ x.2} := by
+  rg_vcgen with grind [inc]
+
+/-- A loop under stacked transformers: a local count down over exceptions, over `Comp`. -/
+def stepsStateExcept : StateT ℕ (ExceptT String (Comp C)) Unit := do
+  while (← get) > 0 do
+    if (← get) = 3 then throw "three"
+    modify (· - 1)
+    (Comp.pstep inc : Comp C Unit)
+
+/-- The loop's value is the local count beside the loop's own, or the exception. -/
+example (n : ℕ) : ((stepsStateExcept.run n).run : Comp C (Except String (Unit × ℕ))) ≤
+    Comp.spec fun _ => atspec {x | x.1 ≤ x.2} := by
+  rg_vcgen [((fun _ _ => atspec {x | x.1 ≤ x.2}),
+    fun acc => match acc with | .ok p => p.2 | .error _ => 0)] with grind [inc]
+
+/-- The same, written once for any monad with a counter and exceptions: Lean's own loop. -/
+def stepsWith {m : Type → Type} [Monad m] [MonadStateOf ℕ m] [MonadExcept String m]
+    (step : m Unit) : m Unit := do
+  while (← get) > 0 do
+    if (← get) = 3 then throw "three"
+    modify (· - 1)
+    step
+
+example (n : ℕ) : (((stepsWith (m := StateT ℕ (ExceptT String (Comp C)))
+      (liftM (Comp.pstep inc : Comp C Unit))).run n).run : Comp C (Except String (Unit × ℕ))) ≤
+    Comp.spec fun _ => atspec {x | x.1 ≤ x.2} := by
+  rg_vcgen [((fun _ _ => atspec {x | x.1 ≤ x.2}),
+    fun acc => match acc with | .ok p => p.2 | .error _ => 0)] with grind [inc]
+
+/-- An environment over local state: as many shared steps as the environment says. -/
+def stepsReadState : ReaderT ℕ (StateT ℕ (Comp C)) Unit := do
+  while (← getThe ℕ) < (← read) do
+    (Comp.pstep inc : Comp C Unit)
+    modifyThe ℕ (· + 1)
+
+example (n : ℕ) : (((stepsReadState.run n).run 0) : Comp C (Unit × ℕ)) ≤
+    Comp.spec fun _ => atspec {x | x.2 = x.1 + n} := by
+  rg_vcgen [((fun p _ => atspec {x | x.2 = x.1 + (n - p.2)}), fun p => n - p.2)] with grind [inc]
+
+end Transformers
