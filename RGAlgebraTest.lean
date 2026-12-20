@@ -27,4 +27,5 @@ import RGAlgebraTest.BigPar
 import RGAlgebraTest.DataReifEnvSim
 import RGAlgebraTest.LibStages
 import RGAlgebraTest.Labels
+import RGAlgebraTest.AtomicRG
 import RGAlgebraTest.Axioms
