@@ -1,5 +1,6 @@
 import RGAlgebra.Presheaf.LabelFamily
 import RGAlgebra.RGSpec
+import RGAlgebra.Presheaf.LabelSteps
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Data.Fintype.EquivFin
 
@@ -16,7 +17,9 @@ no law beyond those of weak meets is needed. The proof adds one thread at a time
 ## Main results
 
 * `Labelled.bigPar_fin` : over `Fin (n + 1)`, the fold.
+* `Labelled.bigPar_empty` : over no threads, `skip`.
 * `Labelled.bigPar_eq_parBig` : over any finite nonempty type, the fold.
+* `Labelled.bigPar_eq_parBig_of_skip` : over any finite type, the fold, given the same `skip`.
 -/
 
 universe u
@@ -26,6 +29,30 @@ namespace RGAlgebra
 open Labelled
 
 namespace Labelled
+
+section Empty
+
+variable {K : Type → Type u} {σ : Type} [∀ L, ConjAlgebra (K L)] [∀ L, SeqTests (K L) (Set σ)]
+  [Labelled K] [LabelledSteps K σ] [∀ L, WeakComplete (K L)]
+
+/-- **No threads: `skip`**, the unit of `∥`. The weak meet of no commands is `chaos`, over the
+labels of the environment alone, and pushed to one thread's labels it lets only the environment
+act. -/
+theorem bigPar_empty (I : Type) [DecidableEq I] [IsEmpty I] (c : I → K Thread) :
+    bigPar I c = Labelled.skip := by
+  rw [bigPar, Set.range_eq_empty, ConjAlgebra.sConj_empty, LabelledSteps.chaos_eq,
+    push_iter_latom, LabelledSteps.push_latom, Labelled.skip]
+  congr 2
+  funext l'
+  ext x
+  cases l' <;> simp only [ThreadI.merge, onThread, Set.mem_iUnion, Set.mem_univ, exists_prop,
+    and_true, Set.mem_empty_iff_false, iff_false, iff_true]
+  · rintro (_ | i)
+    · simp_all
+    · exact isEmptyElim i
+  · exact ⟨none, rfl⟩
+
+end Empty
 
 variable {K : Type → Type u} [∀ L, ConjAlgebra (K L)] [Labelled K] [∀ L, WeakComplete (K L)]
   [LabelledComplete K] [RelyGuaranteeAlgebra (K Thread)]
@@ -55,6 +82,15 @@ theorem bigPar_eq_parBig (I : Type) [Fintype I] [DecidableEq I] [Nonempty I]
   rw [← bigPar_equiv e.symm, bigPar_fin hpar, parBig, parBig,
     ← Finset.univ_map_equiv_to_embedding e.symm, Finset.fold_map]
   rfl
+
+/-- **Over any finite type, the fold of `∥`**, none included, when the algebra's `skip` is the
+labelled one, as the runs model's is (`Obs.Cmd.labelled_skip`). -/
+theorem bigPar_eq_parBig_of_skip {σ : Type} [∀ L, SeqTests (K L) (Set σ)] [LabelledSteps K σ]
+    (hskip : (Labelled.skip : K Thread) = RelyGuaranteeAlgebra.skip) (I : Type) [Fintype I]
+    [DecidableEq I] (c : I → K Thread) : bigPar I c = parBig Finset.univ c := by
+  rcases isEmpty_or_nonempty I with hI | hI
+  · rw [bigPar_empty, hskip, Finset.univ_eq_empty, parBig_empty]
+  · exact bigPar_eq_parBig hpar I c
 
 end Labelled
 

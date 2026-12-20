@@ -44,6 +44,10 @@ example (c : ℕ → K S Thread) (h : c 7 = ⊤) : Labelled.bigPar (K := K S) �
 example (c : K S Thread) : Labelled.rep c = Labelled.par c (Labelled.rep c) :=
   Labelled.rep_unfold c
 
+/-- No threads: the runs model's `skip`. -/
+example (c : Empty → K S Thread) : Labelled.bigPar Empty c = Cmd.skip (P := Runs S) :=
+  (Labelled.bigPar_empty Empty c).trans Cmd.labelled_skip
+
 /-- Finitely many threads: the runs model's fold of `∥`. -/
 example (c : Fin 3 → K S Thread) : Labelled.bigPar (Fin 3) c = parBig Finset.univ c :=
   Labelled.bigPar_eq_parBig Cmd.labelled_par (Fin 3) c
