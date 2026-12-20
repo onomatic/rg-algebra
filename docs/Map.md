@@ -82,7 +82,12 @@ with `LabelledComplete` the threads of `I ⊕ J` are those of `I` beside those o
 infinitely many copies of a thread (`Labelled.rep`), is the recursive `∥` that recursion cannot
 give: `X = c ∥ X` is unguarded, its greatest fixed point is abort and its least has no
 behaviours for `c` that cannot abort, but `rep c = c ∥ rep c` (`rep_unfold`). Runs have both
-laws (`Obs/WeakMeet.lean`). For finitely many threads in the
+laws (`Obs/WeakMeet.lean`). For finitely many threads `bigPar` is the fold of `∥`
+(`Presheaf/LabelFamilyFinite.lean`: `bigPar_eq_parBig`), so the finite rely-guarantee rule
+applies with no further law. For infinitely many there is no such rule without an infinitary
+law, and they cannot terminate when each thread must act; programs spawn finitely many threads
+in any one run, and any finite number of copies is `parStar` (`RGSpec.lean`), the least fixed
+point of `X ↦ skip ⊔ c ∥ X`, with its own rule (`rgt_introduce_parStar`). For finitely many threads in the
 rely-guarantee algebra, `parBig` folds `∥`.
 
 ## Tactics by goal
@@ -158,8 +163,8 @@ explicit environments, it is the coupled steps of both environments (`lift_envCp
 
 ## Open
 
-- Recursion under `∥`, and fairness.
-- For families of threads: the rely-guarantee rule, and what no threads are.
+- Spawning without end (`X = step ⨾ (c ∥ X)`): its infinitary law, and fairness.
+- For families of threads: what no threads are.
 - Splits that change during a run (`⊛`).
 - Backward simulation, and history ghosts beyond the start.
 - Couplings as separation-logic assertions.

@@ -18,7 +18,9 @@ Introducing parallel composition needs each thread to guarantee what the other r
 (`rgt_introduce_par`); the composition then guarantees either's steps (`rgt_par_rgt_le`). For a
 finite family of threads (`parBig`, a fold of `∥` with unit `skip`), each relies on the outer
 rely and the others' guarantees (`rgt_introduce_parBig`, `introduce_parBig`), by induction on
-the family, adding one thread at a time by the binary rule.
+the family, adding one thread at a time by the binary rule. Any finite number of copies of a
+thread (`parStar`) is the least fixed point of `X ↦ skip ⊔ c ∥ X`; each copy relies on the
+outer rely and the copies' guarantee (`rgt_introduce_parStar`).
 
 Below them, `nil` meets a reflexive postcondition (`nil_le_rgt`), idling relates by rely steps
 and stuttering (`idle_le_rgt`), and a padded step relates by rely steps, its step, and rely
@@ -221,5 +223,57 @@ theorem introduce_parBig [InfiniteSync C α] [DecidableEq ι] (s : Finset ι)
   (rgt_introduce_parBig s r g q).trans ((conj_assoc _ _ _).le.trans (guar_conj_le _ _))
 
 end ParBig
+
+/-! ### Any finite number of copies -/
+
+section ParStar
+
+/-- Any finite number of copies of `c` in parallel, `skip` for none: the least fixed point of
+`X ↦ skip ⊔ c ∥ X` (`parStar_eq_lfp`). Unlike `X = c ∥ X`, whose least fixed point has no
+behaviours when `c` cannot abort, the recursion is guarded by `skip`. -/
+def parStar (c : C) : C := ⨆ n, parBig (Finset.range n) fun _ => c
+
+theorem parBig_range_succ (c : C) (n : ℕ) :
+    parBig (Finset.range (n + 1)) (fun _ => c) = c ∥ parBig (Finset.range n) fun _ => c := by
+  rw [Finset.range_add_one, parBig_insert Finset.notMem_range_self]
+
+/-- **No copies, or one beside any number.** -/
+theorem parStar_unfold (c : C) : parStar c = skip ⊔ c ∥ parStar c := by
+  rw [parStar, par_iSup, ← sup_iSup_nat_succ, Finset.range_zero, parBig_empty]
+  simp_rw [parBig_range_succ]
+
+/-- **Induction**: anything closed under no copies and one more copy is above any number. -/
+theorem parStar_le {c x : C} (h : skip ⊔ c ∥ x ≤ x) : parStar c ≤ x := by
+  refine iSup_le fun n => ?_
+  induction n with
+  | zero => rw [Finset.range_zero, parBig_empty]; exact le_sup_left.trans h
+  | succ n ih => rw [parBig_range_succ]; exact (par_mono_right c ih).trans (le_sup_right.trans h)
+
+/-- The least fixed point of `X ↦ skip ⊔ c ∥ X`. -/
+theorem parStar_eq_lfp (c : C) :
+    parStar c = OrderHom.lfp ⟨fun x => skip ⊔ c ∥ x, fun _ _ h => sup_le_sup_left
+      (par_mono_right c h) _⟩ := by
+  set F : C →o C := ⟨fun x => skip ⊔ c ∥ x, fun _ _ h => sup_le_sup_left (par_mono_right c h) _⟩
+  exact le_antisymm (parStar_le (OrderHom.map_lfp F).le) (OrderHom.lfp_le F (parStar_unfold c).ge)
+
+@[gcongr] theorem parStar_mono {c d : C} (h : c ≤ d) : parStar c ≤ parStar d :=
+  iSup_mono fun _ => parBig_mono fun _ _ => h
+
+/-- **Parallel introduction for any finite number of copies**: each copy relies on the outer
+rely and the copies' guarantee. Doing nothing must meet the specification too. -/
+theorem rgt_introduce_parStar [InfiniteSync C α] (r g q : Set (α × α))
+    (hskip : (skip : C) ≤ rgt r g q) : parStar (rgt (r ∪ g) g q : C) ≤ rgt r g q := by
+  refine iSup_le fun n => ?_
+  rcases n with _ | n
+  · rw [Finset.range_zero, parBig_empty]
+    exact hskip
+  refine (parBig_mono fun i _ => rgt_mono_rg (Set.union_subset_union_right r
+    (Set.iUnion₂_subset fun _ _ => subset_rfl)) subset_rfl).trans
+    ((rgt_introduce_parBig _ r (fun _ => g) (fun _ => q)).trans
+      ((rgt_mono_rg subset_rfl (Set.iUnion₂_subset fun _ _ => subset_rfl)).trans
+        (rgt_mono (Set.biInter_subset_of_mem (Finset.mem_coe.mpr
+          (Finset.mem_range.mpr n.succ_pos))))))
+
+end ParStar
 
 end RGAlgebra

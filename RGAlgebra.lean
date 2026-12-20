@@ -62,6 +62,7 @@ import RGAlgebra.Presheaf.LabelSteps
 import RGAlgebra.Presheaf.LabelSpan
 import RGAlgebra.WeakMeet
 import RGAlgebra.Presheaf.LabelFamily
+import RGAlgebra.Presheaf.LabelFamilyFinite
 import RGAlgebra.Presheaf.Sept
 import RGAlgebra.Presheaf.DataReifEnv
 import RGAlgebra.Presheaf.DataReifEnvSim

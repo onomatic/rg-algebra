@@ -35,6 +35,7 @@ copy apart gives the fixed point wanted (`rep_unfold`).
 
 * `bigPar_pair`, `bigPar_unique`, `bigPar_mono`, `bigPar_top`, `bigPar_equiv`.
 * `bigPar_sum` : `∥` over `I ⊕ J` is `∥` over `I` beside `∥` over `J`.
+* `bigPar_option` : one more thread beside the family.
 * `rep_unfold` : `rep c = c ∥ rep c`.
 -/
 
@@ -328,6 +329,12 @@ theorem bigPar_sum [LabelledComplete K] [Nonempty I] [Nonempty J] (c : I ⊕ J �
     ← push_conj_pull groupJ hJ, hX, hY, ConjAlgebra.conj_comm, ← sConj_union, ← hrange,
     ← push_comp, ← push_comp]
   exact push_congr (by rintro (_ | _ | _) <;> rfl) _
+
+/-- **One more thread**: the threads of `Option I` are the new one beside those of `I`. -/
+theorem bigPar_option [LabelledComplete K] [Nonempty I] (c : Option I → K Thread) :
+    bigPar (Option I) c = c none ∥ bigPar I (c ∘ some) := by
+  rw [← bigPar_equiv (Equiv.optionEquivSumPUnit.{0} I).symm, bigPar_sum, par_comm]
+  exact congrArg₂ (· ∥ ·) (bigPar_unique _) rfl
 
 end Sum
 
