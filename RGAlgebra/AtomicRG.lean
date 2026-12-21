@@ -17,6 +17,8 @@ specification under the rely itself follows by `Comp.RGPTriple.mono_rg`.
 ## Main results
 
 * `Comp.FTripleS.update`: an atomic update (`rg_basic_inv`), taking a step.
+* `Comp.FTripleS.update_lift`: the same under a guarantee lifted to an invariant (`liftGuar`,
+  `lift_guar`), and the tactic `rg_step` applying it.
 * `Comp.FTripleS.check`, `Comp.RGPTriple.check`: an atomic test (the guard of `IF`), the rely
   keeping its outcome.
 * `Comp.FTripleS.check_split`: an atomic test decided where it is read.
@@ -94,6 +96,32 @@ theorem RGPTriple.update (hd : Set.diagonal σ ⊆ g) {P Q : Set σ} {f : σ →
     (hpost : ∀ s ∈ P ∩ I, f s ∈ Q) (hguar : ∀ s ∈ P ∩ I, (s, f s) ∈ g) :
     RGPTriple (relRTC r) g (P ∩ I) (Comp.update f : Comp C Unit) fun _ => Q ∩ I :=
   RGPTriple.of_stepping (FTripleS.update hd hP hQ hinv hpost hguar)
+
+/-- A guarantee between states of an invariant (`lift_guar`): stuttering, or a step of `g` from
+and to the invariant. -/
+def liftGuar (I : Set σ) (g : Set (σ × σ)) : Set (σ × σ) :=
+  {p | p.2 = p.1 ∨ p.1 ∈ I ∧ p.2 ∈ I ∧ p ∈ g}
+
+theorem diagonal_subset_liftGuar (I : Set σ) (g : Set (σ × σ)) :
+    Set.diagonal σ ⊆ liftGuar I g :=
+  fun _ h => Or.inl h.symm
+
+/-- An atomic update under a guarantee lifted to an invariant (`method_basic_inv`): it keeps the
+invariant, establishes `Q`, and its step is in `g`. -/
+theorem FTripleS.update_lift {P Q : Set σ} {f : σ → σ} (hP : Stable (P ∩ I) r)
+    (hQ : Stable (Q ∩ I) r) (hinv : ∀ s ∈ P ∩ I, f s ∈ I) (hpost : ∀ s ∈ P ∩ I, f s ∈ Q)
+    (hguar : ∀ s ∈ P ∩ I, (s, f s) ∈ g) :
+    FTripleS rgpFamily false (relRTC r) (liftGuar I g) (P ∩ I) (Comp.update f : Comp C Unit)
+      (fun _ => true) fun _ => Q ∩ I :=
+  FTripleS.update (diagonal_subset_liftGuar I g) hP hQ hinv hpost fun s hs =>
+    Or.inr ⟨hs.2, hinv s hs, hguar s hs⟩
+
+/-- The same, as a plain partial triple. -/
+theorem RGPTriple.update_lift {P Q : Set σ} {f : σ → σ} (hP : Stable (P ∩ I) r)
+    (hQ : Stable (Q ∩ I) r) (hinv : ∀ s ∈ P ∩ I, f s ∈ I) (hpost : ∀ s ∈ P ∩ I, f s ∈ Q)
+    (hguar : ∀ s ∈ P ∩ I, (s, f s) ∈ g) :
+    RGPTriple (relRTC r) (liftGuar I g) (P ∩ I) (Comp.update f : Comp C Unit) fun _ => Q ∩ I :=
+  RGPTriple.of_stepping (FTripleS.update_lift hP hQ hinv hpost hguar)
 
 /-- An atomic test (the guard of `IF` or `WHILE`): it reads `c`, and the rely keeps what was
 read. It takes a step. -/
@@ -209,5 +237,23 @@ theorem RGPTriple.parN {N : ℕ} {m : ℕ → Comp C Unit} {R G : ℕ → Set (�
       · exact ⟨k, by omega, hx⟩
 
 end Comp
+
+/-- `rg_step hP hQ [defs]`: an atomic update's triple under a lifted guarantee
+(`Comp.FTripleS.update_lift`, or `Comp.RGPTriple.update_lift`), from the stability of its
+assertions `hP` and `hQ`. It leaves the three obligations, that the update keeps the invariant,
+establishes the postcondition and keeps to the guarantee, each with membership and `defs`
+unfolded, and updates of functions evaluated. -/
+syntax "rg_step " term:max ppSpace term:max (" [" term,* "]")? : tactic
+
+macro_rules
+  | `(tactic| rg_step $hP $hQ) => `(tactic|
+      first
+        | refine Comp.FTripleS.update_lift $hP $hQ ?_ ?_ ?_
+        | refine Comp.RGPTriple.update_lift $hP $hQ ?_ ?_ ?_)
+  | `(tactic| rg_step $hP $hQ [$ts,*]) => do
+    let base : Array (Lean.TSyntax `term) := #[← `(Set.mem_inter_iff), ← `(Set.mem_ofPred_eq),
+      ← `(Function.update_apply)]
+    let ls ← (base ++ ts.getElems).mapM fun t => `(Lean.Parser.Tactic.simpLemma| $t:term)
+    `(tactic| (rg_step $hP $hQ <;> simp (config := { failIfUnchanged := false }) only [$ls,*]))
 
 end RGAlgebra
