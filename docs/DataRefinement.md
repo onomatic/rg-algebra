@@ -543,6 +543,24 @@ threads on separate components are refined one component at a time, each under i
 Pieces fixed in advance need no separating conjunction of commands; dynamic splits (ownership
 transfer) would, through a spatial span with its own Frobenius law, and are not done.
 
+**More concrete steps than abstract ones, phases, and threads rely-guarantee style (done).**
+A concrete program that takes more steps than the abstract one refines it only where the abstract
+one idles. Padded steps (`pstep r = idle ⨾ π r ⨾ idle`) idle around their step, so under a
+coupling that is a function of the concrete state a padded step refines a padded step, or idling
+when it leaves the abstraction alone (`CoupledRef.pstep`, `pstep_idle`,
+`RGAlgebra/Presheaf/CoupledRefIdle.lean`). A refinement that holds only while some fact of the
+concrete state holds, such as a spinning thread being queued, holds under the coupling alone from
+a state of the fact, when the program's guarantee and the environment keep it
+(`CoupledRefS.phase`, `RGAlgebra/Presheaf/CoupledRefPhase.lean`). And `CoupledRefS.par` puts the
+whole simulation in each thread's environment, steps of the thread's own shape included; for
+threads known rely-guarantee style, `CoupledRefS.par_rg` gives each its part of the simulation and
+the other's part as environment, the parts within each other's relies
+(`RGAlgebra/Presheaf/CoupledRefPar.lean`). That nobody breaks a rely in the merged runs is
+synchronising the two threads' views step by step (`TwoThreadSync`,
+`RGAlgebra/Presheaf/LabelSync.lean`), a theorem of the labelled two-thread model
+(`Labelled.twoThreadSync`), not a new law. The CLH lock refining the abstract queue lock, for any
+number of threads, uses all three (`Showcase/S18_CLHRefines.lean`).
+
 Route A has the same (`RGAlgebra/LocalRefineSplit.lean`): the hiding theorem for split blocks
 (`hideV_of_split`), coupled refinement over one state (`CoupledRefV`, a congruence for `⨾`,
 iteration, `⊔`, and `∥` where `∥` is a span over two threads), and the bridge

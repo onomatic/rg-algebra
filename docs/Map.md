@@ -128,6 +128,9 @@ are the versions for programs that return values.
 | Program against program, a relational coupling | `CoupledRefS` along a simulation, then `Implements.of_coupledRefS`, or `dr_vcgen sim` |
 | Threads with assertions in parallel | the `_guar` variants: `of_coupledRef_guar`, `of_coupledRefS_guar` (`ImmediateAborts`) |
 | Threads on separate pieces of the state | `CoupledRefS.par_pieces`; the frame rule `CoupledRefS.keep` |
+| Threads known rely-guarantee style, each refined along its rely | `CoupledRefS.par_rg` (`TwoThreadSync`) |
+| A concrete program taking more steps than the abstract one | padded steps: `CoupledRef.pstep`, `pstep_idle` |
+| A refinement that needs a fact true only part of the time | `CoupledRefS.phase` |
 | A block inside a larger system: a device, a caller that promises to leave state alone | `ImplementsE.of_pull`, `of_coupling`, `of_sim`, `of_coupledRefS(_guar)`, `of_rgt`; `dr_vcgen sim` |
 | One state with named variables, Meinicke–Hayes–Jones style (route A) | `hideV_of_coupling`, `hideV_of_sim`, `hideV_of_rgt`, local blocks (`LocalVar.lean`, `LocalRefine*.lean`) |
 | Route A, program against program, threads with assertions | `CoupledRefV` (thread by thread, `coupled_vcgen`), then `hideV_of_coupledRefV_guar`, or `dr_vcgen local` |

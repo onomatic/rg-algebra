@@ -54,6 +54,10 @@ import RGAlgebra.Presheaf.DataRef
 import RGAlgebra.Presheaf.Keep
 import RGAlgebra.Presheaf.Subsystems
 import RGAlgebra.Presheaf.CoupledRef
+import RGAlgebra.Presheaf.CoupledRefIdle
+import RGAlgebra.Presheaf.CoupledRefPhase
+import RGAlgebra.Presheaf.LabelSync
+import RGAlgebra.Presheaf.CoupledRefPar
 import RGAlgebra.Presheaf.DataReif
 import RGAlgebra.Presheaf.DataReifSplit
 import RGAlgebra.Presheaf.CoupledRefSim
