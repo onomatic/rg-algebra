@@ -29,6 +29,8 @@ coupled refinement in the bridges (`ImplementsE.of_coupledRefS`).
 * `ImplementsE.of_lift`, `coupledLiftE_of_guar`, `coupledLiftE_of_split`.
 * `ImplementsE.of_coupledRefS`, `ImplementsE.of_coupledRefS_guar`, `ImplementsE.of_coupledRef`,
   `ImplementsE.of_coupledRef_guar` : coupled refinement of the programs gives it.
+* `ImplementsE.of_coupledRefS_rg` : the same, for a program known by its rely and guarantee,
+  beside an environment within the rely.
 * `ImplementsE.of_rgt_sim`, `ImplementsE.of_rgt`, `ImplementsCE.of_rgt` : the rely-guarantee
   rule.
 
@@ -343,6 +345,34 @@ theorem ImplementsE.of_coupledRef_guar [Nonempty γ] [Nonempty α] [ImmediateAbo
     ImplementsE vc Ec ic mc va Ea ia ma :=
   ImplementsE.of_coupledRefS_guar vc va R Set.univ hE hinit hg
     (sim_univ_of_keeps vc va R hgD) (.of_coupledRef h)
+
+/-- **Coupled refinement of a program known by its rely and guarantee gives data refinement
+under explicit environments**, when the concrete environment keeps to the rely: inside the block
+nobody breaks the rely, so the program's steps are those of its guarantee `g`, and those are what
+the simulation must match (`hsim`). No abort split or guarantee of the program alone is asked. -/
+theorem ImplementsE.of_coupledRefS_rg [Nonempty γ] [Nonempty α] [∀ σ, Subsystems.{v} (K σ) σ]
+    [∀ σ, InfiniteSync (K σ) σ] (R : Set (γ × α)) (G2 : Set ((γ × α) × (γ × α)))
+    {Ec : Set (γ × γ)} {Ea : Set (α × α)} {ic : Set γ} {ia : Set α} {mc : K γ} {ma : K α}
+    {r g : Set (γ × γ)}
+    (hE : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ Ec →
+      ∃ a', (a, a') ∈ Ea ∧ (c', a') ∈ R ∧ vc.get c' = va.get a')
+    (hinit : ∀ c ∈ ic, ∃ a ∈ ia, (c, a) ∈ R ∧ vc.get c = va.get a)
+    (hmc : mc ≤ rgSpec r g) (hEr : Ec ⊆ r)
+    (hsim : ∀ c a c', (c, a) ∈ R → vc.get c = va.get a → (c, c') ∈ g →
+      ∃ a', (c', a') ∈ R ∧ vc.get c' = va.get a' ∧ ((c, a), (c', a')) ∈ G2)
+    (h : CoupledRefS (cplObs vc va R) G2 (envPairE Ec Ea) mc ma) :
+    ImplementsE vc Ec ic mc va Ea ia ma := by
+  -- Inside the block, the program is the program beside its environment.
+  have he : blockE vc Ec ic mc = blockE vc Ec ic (mc ⋒ envOf K Ec) := by
+    rw [blockE, blockE, conj_assoc, conj_idem]
+  have hle : mc ⋒ envOf K Ec ≤ mc :=
+    (conj_mono le_rfl (envOf_le_chaos Ec)).trans (conj_chaos _).le
+  have hg : mc ⋒ envOf K Ec ≤ guar g :=
+    (conj_mono hmc le_rfl).trans (rgSpec_conj_iter_le (fun _ hx => hx.1) fun _ hx => hEr hx.2)
+  change blockE vc Ec ic mc ≤ blockE va Ea ia ma
+  rw [he]
+  exact ImplementsE.of_coupledRefS vc va R G2 hE hinit (AbortSplit.self _) hg bot_le hsim
+    (h.mono hle le_rfl)
 
 end Bridge
 

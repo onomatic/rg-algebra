@@ -132,6 +132,7 @@ are the versions for programs that return values.
 | A concrete program taking more steps than the abstract one | padded steps: `CoupledRef.pstep`, `pstep_idle` |
 | A refinement that needs a fact true only part of the time | `CoupledRefS.phase` |
 | A block inside a larger system: a device, a caller that promises to leave state alone | `ImplementsE.of_pull`, `of_coupling`, `of_sim`, `of_coupledRefS(_guar)`, `of_rgt`; `dr_vcgen sim` |
+| A closed system known by its rely and guarantee, beside an environment within the rely | `ImplementsE.of_coupledRefS_rg` |
 | One state with named variables, Meinicke–Hayes–Jones style (route A) | `hideV_of_coupling`, `hideV_of_sim`, `hideV_of_rgt`, local blocks (`LocalVar.lean`, `LocalRefine*.lean`) |
 | Route A, program against program, threads with assertions | `CoupledRefV` (thread by thread, `coupled_vcgen`), then `hideV_of_coupledRefV_guar`, or `dr_vcgen local` |
 | How the routes relate: a route-A block is the pullback of the route-B block | `hideV_eq_pull_block`, `implements_iff_hideV` (`Presheaf/RouteBridge.lean`) |

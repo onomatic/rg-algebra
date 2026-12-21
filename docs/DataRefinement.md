@@ -559,7 +559,9 @@ the other's part as environment, the parts within each other's relies
 synchronising the two threads' views step by step (`TwoThreadSync`,
 `RGAlgebra/Presheaf/LabelSync.lean`), a theorem of the labelled two-thread model
 (`Labelled.twoThreadSync`), not a new law. The CLH lock refining the abstract queue lock, for any
-number of threads, uses all three (`Showcase/S18_CLHRefines.lean`).
+number of threads, uses all three (`Showcase/S18_CLHRefines.lean`). To reach data refinement,
+such a system needs no abort split: beside an environment within its rely, its steps are its
+guarantee's, so those are the steps the simulation must match (`ImplementsE.of_coupledRefS_rg`).
 
 Route A has the same (`RGAlgebra/LocalRefineSplit.lean`): the hiding theorem for split blocks
 (`hideV_of_split`), coupled refinement over one state (`CoupledRefV`, a congruence for `⨾`,
