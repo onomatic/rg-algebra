@@ -1,5 +1,6 @@
 import Obs.ParSpan
-import RGAlgebra.Presheaf.CoupledRefSim
+import RGAlgebra.Presheaf.CoupledRefPar
+import Obs.LabelSync
 import Obs.Presheaf
 
 /-!
@@ -64,5 +65,22 @@ example {γ α : Type} {R : Set (γ × α)} {G E : Set ((γ × α) × (γ × α)
     CoupledRefS (K := fun σ => Obs.Cmd (Obs.Flagged.fails (Obs.Runs σ Obs.Agent)))
       R G E (c₁ ∥ c₂) (a₁ ∥ a₂) :=
   h₁.par (D := Obs.Cmd (Obs.Flagged.fails (Obs.Runs (γ × α) Obs.Agent2))) h₂
+
+/-- Over runs, threads known rely-guarantee style refine, each along its rely. -/
+example {γ α : Type} {R : Set (γ × α)} {G E : Set ((γ × α) × (γ × α))}
+    {r₁ g₁ r₂ g₂ : Set (γ × γ)} {c₁ c₂ : Obs.Cmd (Obs.Flagged.fails (Obs.Runs γ Obs.Agent))}
+    {a₁ a₂ : Obs.Cmd (Obs.Flagged.fails (Obs.Runs α Obs.Agent))}
+    (hc₁ : c₁ ≤ rgSpec r₁ g₁) (hc₂ : c₂ ≤ rgSpec r₂ g₂)
+    (hg₁ : G ∩ relPre Prod.fst g₁ ⊆ relPre Prod.fst r₂)
+    (hg₂ : G ∩ relPre Prod.fst g₂ ⊆ relPre Prod.fst r₁)
+    (hE₁ : E ⊆ relPre Prod.fst r₁) (hE₂ : E ⊆ relPre Prod.fst r₂)
+    (h₁ : CoupledRefS (K := fun σ => Obs.Cmd (Obs.Flagged.fails (Obs.Runs σ Obs.Agent)))
+      R (G ∩ relPre Prod.fst g₁) (E ∪ (G ∩ relPre Prod.fst g₂)) c₁ a₁)
+    (h₂ : CoupledRefS (K := fun σ => Obs.Cmd (Obs.Flagged.fails (Obs.Runs σ Obs.Agent)))
+      R (G ∩ relPre Prod.fst g₂) (E ∪ (G ∩ relPre Prod.fst g₁)) c₂ a₂) :
+    CoupledRefS (K := fun σ => Obs.Cmd (Obs.Flagged.fails (Obs.Runs σ Obs.Agent)))
+      R G E (c₁ ∥ c₂) (a₁ ∥ a₂) :=
+  CoupledRefS.par_rg (D := Obs.Cmd (Obs.Flagged.fails (Obs.Runs (γ × α) Obs.Agent2)))
+    hc₁ hc₂ hg₁ hg₂ hE₁ hE₂ h₁ h₂
 
 end RGAlgebraTest.ParSpanCoupled

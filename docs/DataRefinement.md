@@ -558,7 +558,7 @@ the other's part as environment, the parts within each other's relies
 (`RGAlgebra/Presheaf/CoupledRefPar.lean`). That nobody breaks a rely in the merged runs is
 synchronising the two threads' views step by step (`TwoThreadSync`,
 `RGAlgebra/Presheaf/LabelSync.lean`), a theorem of the labelled two-thread model
-(`Labelled.twoThreadSync`), not a new law. The CLH lock refining the abstract queue lock, for any
+(`Labelled.twoThreadSync`), not a new law, and so of runs (`Obs.Cmd.instTwoThreadSync`). The CLH lock refining the abstract queue lock, for any
 number of threads, uses all three (`Showcase/S18_CLHRefines.lean`). To reach data refinement,
 such a system needs no abort split: beside an environment within its rely, its steps are its
 guarantee's, so those are the steps the simulation must match (`ImplementsE.of_coupledRefS_rg`).
