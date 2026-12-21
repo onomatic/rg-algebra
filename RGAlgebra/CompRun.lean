@@ -25,8 +25,8 @@ before reducing a refinement between programs construct by construct.
 ## Main results
 
 * `run_bind`, `run_cmd_bind`, `run_bind_pure`, `run_bot`, `run_sup`, `run_choice`.
-* `run_forIn_unit` : a loop carrying nothing is `iter` of its continuing iterations, then an
-  exiting one.
+* `run_forIn_unit`, `run_forIn_unit_ret` : a loop carrying nothing is `iter` of its continuing
+  iterations, then an exiting one.
 -/
 
 namespace RGAlgebra
@@ -161,6 +161,13 @@ theorem run_forIn_unit (f : Unit → Unit → Comp C (ForInStep Unit)) (u : Unit
     _ ≤ (W >>= exits).div := by rw [bind_div]; exact le_sup_left
     _ ≤ (W >>= exits).run := by rw [run_eq]; exact le_sup_left
     _ ≤ L.run := run_mono hL
+
+/-- The same by results: the iterations that continue return `yield`, the one that exits
+returns `done`. -/
+theorem run_forIn_unit_ret (f : Unit → Unit → Comp C (ForInStep Unit)) (u : Unit) :
+    (forIn Lean.Loop.mk u f).run = iter ((f () u).ret (.yield ())) ⨾ (f () u).ret (.done ()) := by
+  rw [run_forIn_unit, run_bind_yields, run_bind_dones, sup_eq_right.mpr (div_le_ret _ _),
+    sup_eq_right.mpr (div_le_ret _ _)]
 
 end Comp
 

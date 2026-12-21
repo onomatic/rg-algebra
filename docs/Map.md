@@ -104,6 +104,7 @@ rely-guarantee algebra, `parBig` folds `∥`.
 | `c ≤[R] a`, `c ≤[R; G, E] a`, `c ≤ᵥ[I] a`, commands or programs' runs | `coupled_vcgen with tac` | `Presheaf/CoupledVCGen.lean` |
 | Route A's hiding theorem, `hide y ∈ ic, mc ≤ 𝔼 y (hide x ∈ ia, ma)`, program against program | `dr_vcgen local I using gD with tac` | `Presheaf/CoupledVCGen.lean` |
 | A program's runs as a command, `repeat` loops included | the rewrites `Comp.run_*` | `CompRun.lean` |
+| The runs of atomic updates, tests and spin loops | `Comp.run_update`, `Comp.check_eq`, `Comp.run_spinUntil_le` | `AtomicRun.lean` |
 | `c ⊩ guar g` | `guar_vcgen` | `Presheaf/CoupledVCGen.lean` |
 | `Comp.Stepped`, `Comp.NoAbort` | `comp_stepped`, `comp_noabort` | `Presheaf/DataReifVCGen.lean` |
 

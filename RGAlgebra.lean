@@ -39,6 +39,7 @@ import RGAlgebra.SpecFamily
 import RGAlgebra.PartialWp
 import RGAlgebra.FamilyTriple
 import RGAlgebra.AtomicRG
+import RGAlgebra.AtomicRun
 import RGAlgebra.Within
 import RGAlgebra.AbortSplit
 import RGAlgebra.ImmAbort
