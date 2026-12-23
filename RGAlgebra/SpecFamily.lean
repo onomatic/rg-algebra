@@ -442,6 +442,46 @@ theorem le_wp_atomic_guarded {γ : Type} [Nonempty γ] [SetRel.IsRefl r] [SetRel
     simpa [hz] using hx.2 y hy
   · exact hy.1 a _ hyz
 
+/-- One atomic step related by `t a` for its result `a`, checked, keeping to the guarantee from
+where it is taken: `p` after rely steps, and at each result the postcondition, residual through
+rely steps, the step, and rely steps, and the step guaranteed from every state reached by rely
+steps. -/
+theorem le_wp_atomicRelAssert_guarded {γ : Type} [Nonempty γ] [SetRel.IsRefl r]
+    [SetRel.IsTrans r] {p : Set α} {t : γ → Set (α × α)} {s : Bool} (hd : Set.diagonal α ⊆ g)
+    (q : γ → Set (α × α)) :
+    F.spec false r g {x | (∀ y, (x.2, y) ∈ r → y ∈ p) ∧ ∀ a,
+        x ∈ relResid (q a) (relRTC (r ∪ g) ∩ (r ○ t a ○ r)) ∧
+        ∀ y z, (x.2, y) ∈ r → (y, z) ∈ t a → (y, z) ∈ g} ≤
+      Comp.wp (Comp.atomicRelAssert (C := C) p t) fun a => F.spec s r g (q a) := by
+  unfold Comp.atomicRelAssert
+  refine Comp.le_wp_spec fun a => ?_
+  set pre := {x : α × α | (∀ y, (x.2, y) ∈ r → y ∈ p) ∧ ∀ a,
+    x ∈ relResid (q a) (relRTC (r ∪ g) ∩ (r ○ t a ○ r)) ∧
+    ∀ y z, (x.2, y) ∈ r → (y, z) ∈ t a → (y, z) ∈ g}
+  have h₁ : F.spec false r g pre ⨾ RGAlgebra.idle ≤ F.spec false r g (pre ○ r) :=
+    (seq_mono_right _ (F.idle_le hd)).trans F.seq_left
+  have h₂ : F.spec false r g (pre ○ r) ⨾ assert p = F.spec false r g (pre ○ r) :=
+    F.seq_assert fun _ ⟨_, hy, hyz⟩ => hy.1 _ hyz
+  have h₃ : (π (t a) : C) ⨾ RGAlgebra.idle ≤ RGAlgebra.pstep (t a) :=
+    calc (π (t a) : C) ⨾ RGAlgebra.idle = nil ⨾ (π (t a) ⨾ RGAlgebra.idle) := (nil_seq _).symm
+      _ ≤ RGAlgebra.idle ⨾ (π (t a) ⨾ RGAlgebra.idle) := seq_mono_left nil_le_idle _
+      _ = RGAlgebra.pstep (t a) := by rw [RGAlgebra.pstep, SeqAlgebra.seq_assoc]
+  calc F.spec false r g pre ⨾ (RGAlgebra.idle ⨾ (assert p ⨾ (π (t a) ⨾ RGAlgebra.idle)))
+      = (F.spec false r g pre ⨾ RGAlgebra.idle) ⨾ assert p ⨾ (π (t a) ⨾ RGAlgebra.idle) := by
+        simp only [SeqAlgebra.seq_assoc]
+    _ ≤ F.spec false r g (pre ○ r) ⨾ assert p ⨾ (π (t a) ⨾ RGAlgebra.idle) :=
+        seq_mono_left (seq_mono_left h₁ _) _
+    _ ≤ F.spec false r g (pre ○ r) ⨾ RGAlgebra.pstep (t a) := by
+        rw [h₂]
+        exact seq_mono_right _ h₃
+    _ ≤ F.spec s r g ((pre ○ r) ○ (relRTC (r ∪ g) ∩ (r ○ t a ○ r))) :=
+        F.seq_pstep_le_guarded hd fun _ ⟨_, hk, hkx⟩ _ _ hy hz =>
+          (hk.2 a).2 _ _ (SetRel.trans (R := r) hkx hy) hz
+    _ ≤ F.spec s r g (q a) := F.mono id ?_
+  rintro ⟨x, z⟩ ⟨m, ⟨k, hpre, hkm⟩, hz, n, ⟨j, hmj, hjn⟩, hnz⟩
+  exact (hpre.2 a).1 z ⟨SetRel.trans (R := relRTC (r ∪ g)) (subset_relRTC _ (Or.inl hkm)) hz,
+    n, ⟨j, SetRel.trans (R := r) hkm hmj, hjn⟩, hnz⟩
+
 /-- A specification leaf `rgt r' g'` asserting `p` first: the context must end in `p`. -/
 theorem le_wp_assert_spec_rgt_rg [Nonempty β] {p : Set α} {r' g' : Set (α × α)}
     {t q : β → Set (α × α)} {s : Bool} (hr : r ⊆ r') (hg : g' ⊆ g) :
@@ -454,6 +494,27 @@ theorem le_wp_assert_spec_rgt_rg [Nonempty β] {p : Set α} {r' g' : Set (α × 
       {x | ∀ b, x ∈ relResid (q b) (relRTC (r ∪ g) ∩ t b)} := fun _ hx => hx.2
   exact Comp.le_wp_seqL ((F.seq_assert (s := s) (r := r) (g := g) hp).trans_le
     ((F.mono id hsub).trans (F.le_wp_spec_rgt_rg hr hg)))
+
+/-- A specification leaf `rgt r' g'` asserting `p` first, its rely and guarantee fitting the
+context's only where the precondition says so: the fit joins `p`, so that it may rest on values
+the program computed, the part of the state a callee is given, say (Jones's rule, for a leaf).
+The leaf's run is then known by its relation and by the context's rely and its own guarantee:
+what the context's rely keeps and the leaf does not touch, it keeps. -/
+theorem le_wp_assert_spec_rgt_rg_guarded [Nonempty β] {p : Set α} {r' g' : Set (α × α)}
+    {t q : β → Set (α × α)} {s : Bool} :
+    F.spec s r g {x | x.2 ∈ {_y | r ⊆ r' ∧ g' ⊆ g} ∩ p ∧
+        ∀ b, x ∈ relResid (q b) (relRTC (r ∪ g') ∩ t b)} ≤
+      Comp.wp (Comp.seqL (assert p) (Comp.spec fun b => (rgt r' g' (t b) : C)))
+        fun b => F.spec s r g (q b) := by
+  refine le_trans ?_ ((F.le_wp_assert_spec_rgt_rg (p := {_y | r ⊆ r' ∧ g' ⊆ g} ∩ p)
+    (t := fun b => relRTC (r ∪ g') ∩ t b) subset_rfl subset_rfl).trans (Comp.wp_anti ?_ _))
+  · exact F.mono id fun x hx => ⟨hx.1, fun b y hy => hx.2 b y hy.2⟩
+  rw [← assert_seq_assert, ← Comp.seqL_seqL]
+  refine Comp.le_seqL_assert_of_imp fun h => ?_
+  have hm := Comp.le_def.mp (Comp.spec_mono (C := C) fun b =>
+    ((rgt_mono_rg (q := t b) h.1 subset_rfl).trans (rgt_trading _ _ _).le).trans
+      (rgt_mono_rg subset_rfl h.2))
+  exact Comp.le_def.mpr ⟨seq_mono_right _ hm.1, fun b => seq_mono_right _ (hm.2 b)⟩
 
 /-- A specification leaf of the family asserting `p` first: the context must end in `p`. -/
 theorem le_wp_assert_spec_rg [Nonempty β] {p : Set α} {r' g' : Set (α × α)}

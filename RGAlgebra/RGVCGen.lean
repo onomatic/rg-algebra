@@ -104,8 +104,13 @@ conditions (a step is guaranteed, a leaf's rely and guarantee fit the context) a
 closed when trivial (`s ⊆ s`, `s ⊆ univ`), or by `rg_side`, which libraries extend, and
 otherwise left. A step that cannot be shown to keep to the guarantee from every state is asked
 to keep to it only from the states it can be taken in, those the precondition allows after rely
-steps (Jones's rule, `RGFamily.le_wp_pstep_guarded`): the condition joins the precondition, and
-so the verification condition, and no `guar` goal is left for it. A guarantee may then depend
+steps (Jones's rule, `RGFamily.le_wp_pstep_guarded`, and for checked steps
+`RGFamily.le_wp_atomicRelAssert_guarded`): the condition joins the precondition, and so the
+verification condition, and no `guar` goal is left for it. A contract, or another leaf asserting
+its precondition, whose rely and guarantee cannot be shown to fit the context's is likewise asked
+to fit only where its precondition is asserted (`RGFamily.le_wp_assert_spec_rgt_rg_guarded`), so
+that the fit may rest on values the program computed, the part of the state a callee is given;
+its run is then known by the context's rely and its own guarantee. A guarantee may then depend
 on the state, as a lock's does: a thread writes the data only while it holds the lock. Likewise
 a call whose specification's rely and guarantee cannot be shown to fit the context's from every
 state is made from a *phase*: a hypothesis `Stable S T`, or a lemma registered `@[rg_phase]`,
@@ -1028,9 +1033,7 @@ partial def ruleCore (ctx : Ctx) (g : MVarId) (prog : Expr) : TacticM (List MVar
   | some ``Comp.atomic => step ``RGFamily.le_wp_atomic ``RGFamily.le_wp_atomic_guarded
   | some ``Comp.atomicRel => step ``RGFamily.le_wp_atomicRel ``RGFamily.le_wp_atomicRel_guarded
   | some ``Comp.atomicRelAssert =>
-    match ← tryApply g ``RGFamily.le_wp_atomicRelAssert with
-    | some gs => sides gs
-    | none => return [g]
+    step ``RGFamily.le_wp_atomicRelAssert ``RGFamily.le_wp_atomicRelAssert_guarded
   | some ``Comp.read =>
     return (← tryApply g ``RGFamily.le_wp_read).getD [g]
   | some ``Comp.spec =>
@@ -1050,8 +1053,19 @@ partial def ruleCore (ctx : Ctx) (g : MVarId) (prog : Expr) : TacticM (List MVar
       return left
     return [g]
   | some ``Comp.seqL =>
-    -- A specification leaf asserting a predicate first, as a loop with a state variant has.
-    if let some gs ← tryApply g ``RGFamily.le_wp_assert_spec_rgt_rg then return ← sides gs
+    -- A specification leaf asserting a predicate first, as a loop with a state variant has, or
+    -- a contract. Where its rely and guarantee cannot be shown to fit the context's, the fit
+    -- joins the asserted predicate (`le_wp_assert_spec_rgt_rg_guarded`).
+    let saved ← saveState
+    if let some gs ← tryApply g ``RGFamily.le_wp_assert_spec_rgt_rg then
+      let left ← trySides (← sides gs)
+      if left.isEmpty then return []
+      let unconditional ← saveState
+      saved.restore
+      if let some gs ← tryApply g ``RGFamily.le_wp_assert_spec_rgt_rg_guarded then
+        return ← sides gs
+      unconditional.restore
+      return left
     if let some gs ← tryApply g ``RGFamily.le_wp_assert_spec_rg then return ← sides gs
     return [g]
   | some ``Comp.par =>
