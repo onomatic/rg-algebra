@@ -25,6 +25,7 @@ and refinement is shown for the whole block instead (`RGAlgebra.DataReif`).
 
 * `CoupledRef.mono`, `CoupledRef.sup` : monotone, and closed under choice.
 * `CoupledRef.seq`, `CoupledRef.par` : a congruence for `⨾` and `∥`.
+* `CoupledRef.trans` : refinements chain, their couplings composing.
 * `CoupledRef.of_rgt` : rely-guarantee specifications, from conditions on their relations
   between coupled states.
 * `CoupledRef.atom`, `CoupledRef.test`, `CoupledRef.iter` : programs against programs, step by
@@ -85,6 +86,33 @@ theorem CoupledRef.par (h₁ : CoupledRef R c₁ a₁) (h₂ : CoupledRef R c₂
   unfold CoupledRef at *
   rw [pull_par, pull_par]
   exact (test_seq_par_conj_within_le R _ _).trans (par_mono h₁ h₂)
+
+/-- **Coupled refinements chain**, their couplings composing. Over the triples of states coupled
+through a middle one, a run of `c` is one of `m`, which is one of `a`. Every run under the
+composite coupling lifts to the triples, middle states chosen state by state: each refinement
+holds of every coupled trajectory, so any choice does (`Presheaf.pull_le_pull_iff`, along a map
+onto). -/
+theorem CoupledRef.trans {δ : Type} {S : Set (δ × α)} {c : K γ} {m : K δ} {a : K α}
+    {R : Set (γ × δ)} (h₁ : CoupledRef R c m) (h₂ : CoupledRef S m a) :
+    CoupledRef (SetRel.comp R S) c a := by
+  unfold CoupledRef at *
+  rw [test_seq_conj_within, gc, ← pull_comp, ← pull_comp] at h₁ h₂ ⊢
+  let P := {t : γ × δ × α // (t.1, t.2.1) ∈ R ∧ (t.2.1, t.2.2) ∈ S}
+  let pR : P → R := fun t => ⟨(t.1.1, t.1.2.1), t.2.1⟩
+  let pS : P → S := fun t => ⟨(t.1.2.1, t.1.2.2), t.2.2⟩
+  let pT : P → SetRel.comp R S := fun t =>
+    ⟨(t.1.1, t.1.2.2), SetRel.prodMk_mem_comp t.2.1 t.2.2⟩
+  have hT : Function.Surjective pT := by
+    rintro ⟨⟨x, z⟩, hxz⟩
+    obtain ⟨y, hxy, hyz⟩ := SetRel.mem_comp.mp hxz
+    exact ⟨⟨(x, y, z), hxy, hyz⟩, rfl⟩
+  rw [← pull_le_pull_iff pT hT]
+  calc pull pT (pull (Prod.fst ∘ Subtype.val) c)
+      = pull pR (pull (Prod.fst ∘ Subtype.val) c) := by rw [← pull_comp, ← pull_comp]; rfl
+    _ ≤ pull pR (pull (Prod.snd ∘ Subtype.val) m) := (pull pR).map_mono h₁
+    _ = pull pS (pull (Prod.fst ∘ Subtype.val) m) := by rw [← pull_comp, ← pull_comp]; rfl
+    _ ≤ pull pS (pull (Prod.snd ∘ Subtype.val) a) := (pull pS).map_mono h₂
+    _ = pull pT (pull (Prod.snd ∘ Subtype.val) a) := by rw [← pull_comp, ← pull_comp]; rfl
 
 /-- A rely-guarantee specification refines another when, between coupled states, the abstract
 rely gives the concrete one, and the concrete guarantee and postcondition give the abstract

@@ -29,7 +29,6 @@ refine blocks alike (`hideV_le_hideV_iff`, `implements_iff_hideV`).
 ## Main results
 
 * `Hides` : a variable is what a lens hides.
-* `push_pull_of_surjective` : along a map onto, pushing forward after pulling back is nothing.
 * `cyl_hide_eq_pull_block`, `hideV_eq_pull_block` : a route-A block is the pullback of the
   route-B block.
 * `hideV_le_hideV_iff`, `implements_iff_hideV` : and they refine alike.
@@ -45,29 +44,6 @@ namespace Presheaf
 
 variable {K : Type → Type u} [∀ σ, RelyGuaranteeAlgebra (K σ)] [∀ σ, Tests (K σ) (Set σ)]
   [∀ σ, SyncSteps (K σ) σ] [Presheaf K]
-
-/-- **Along a map onto, pushing forward after pulling back is nothing**: every run lifts. -/
-theorem push_pull_of_surjective {σ ρ : Type} (h : σ → ρ) (hh : Function.Surjective h)
-    (d : K ρ) : push h (pull h d) = d := by
-  refine le_antisymm ((gc h _ _).mpr le_rfl) ?_
-  have hc : (chaos : K ρ) ≤ push h chaos := by
-    refine (chaos_le_push_within h Set.univ fun t => ?_).trans (push_mono h ?_)
-    · obtain ⟨s, hs⟩ := hh t
-      exact ⟨s, Set.mem_univ s, hs⟩
-    · refine (within_le_iter _).trans ?_
-      rw [chaos_eq_iter (α := σ)]
-      exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
-  calc d = chaos ⋒ d := (chaos_conj d).symm
-    _ ≤ push h chaos ⋒ d := conj_mono hc le_rfl
-    _ = push h (chaos ⋒ pull h d) := (push_conj_pull h hh _ _).symm
-    _ = push h (pull h d) := by rw [chaos_conj]
-
-/-- So pulling back along a map onto reflects refinement. -/
-theorem pull_le_pull_iff {σ ρ : Type} (h : σ → ρ) (hh : Function.Surjective h) {c d : K ρ} :
-    pull h c ≤ pull h d ↔ c ≤ d :=
-  ⟨fun hcd => by
-    rw [← push_pull_of_surjective h hh c, gc]
-    exact hcd, fun hcd => (pull h).map_mono hcd⟩
 
 /-- Along a bijection, pulling back after pushing forward is nothing. -/
 theorem pull_push_of_bijective {σ ρ : Type} (e : σ → ρ) (he : Function.Bijective e) (c : K σ) :

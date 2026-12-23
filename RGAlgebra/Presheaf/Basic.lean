@@ -43,6 +43,8 @@ state invariant are axiomatic (`RGAlgebra.Swap.test_seq_seq_conj_within_le`).
 * `Presheaf.push_val_chaos` : the runs staying in `R` are the image of the runs of `R`.
 * `Presheaf.test_seq_seq_conj_within_le`, `Presheaf.test_seq_par_conj_within_le` : so
   conjoining with them splits over `⨾` and `∥`.
+* `Presheaf.push_pull_of_surjective`, `Presheaf.pull_le_pull_iff` : along a map onto every run
+  lifts, so pulling back reflects refinement.
 -/
 
 universe u
@@ -293,6 +295,29 @@ include hh in
 theorem push_conj_pull (c : K σ) (d : K ρ) : push h (c ⋒ pull h d) = push h c ⋒ d := by
   have e := push_conj_pull_test h c d
   rwa [Set.range_eq_univ.mpr hh, show (τ Set.univ : K ρ) = nil from test_top, nil_seq] at e
+
+include hh in
+/-- **Along a map onto, pushing forward after pulling back is nothing**: every run lifts. -/
+theorem push_pull_of_surjective (d : K ρ) : push h (pull h d) = d := by
+  refine le_antisymm ((gc h _ _).mpr le_rfl) ?_
+  have hc : (chaos : K ρ) ≤ push h chaos := by
+    refine (chaos_le_push_within h Set.univ fun t => ?_).trans (push_mono h ?_)
+    · obtain ⟨s, hs⟩ := hh t
+      exact ⟨s, Set.mem_univ s, hs⟩
+    · refine (within_le_iter _).trans ?_
+      rw [chaos_eq_iter (α := σ)]
+      exact iter_mono (atom_mono (Set.subset_univ _) (Set.subset_univ _))
+  calc d = chaos ⋒ d := (chaos_conj d).symm
+    _ ≤ push h chaos ⋒ d := conj_mono hc le_rfl
+    _ = push h (chaos ⋒ pull h d) := (push_conj_pull h hh _ _).symm
+    _ = push h (pull h d) := by rw [chaos_conj]
+
+include hh in
+/-- So pulling back along a map onto reflects refinement. -/
+theorem pull_le_pull_iff {c d : K ρ} : pull h c ≤ pull h d ↔ c ≤ d :=
+  ⟨fun hcd => by
+    rw [← push_pull_of_surjective h hh c, gc]
+    exact hcd, fun hcd => (pull h).map_mono hcd⟩
 
 include hh in
 theorem pull_tspec (q : Set (ρ × ρ)) : pull h (tspec q : K ρ) = tspec (relPre h q) := by
